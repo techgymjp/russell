@@ -1,4 +1,4 @@
-// 撮った画面に見出し（docs/store/play/text/<言語>.json の headlines）を付けて、docs/store/play/<言語コード>/ に書き出す
+// 撮った画面に見出し（docs/store/text/<言語>.json の headlines）を付けて、docs/store/play/<言語コード>/ に書き出す
 //   使い方: node scripts/store/compose.cjs <撮影の出力先> ja,en,...
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
 const [, , RAW, LANGS] = process.argv, root = path.join(__dirname, '../..'), STORE = path.join(root, 'docs/store/play');
@@ -13,7 +13,7 @@ const NAMES = ['wall', 'station', 'aurora', 'switch', 'bridge', 'curve', 'blizza
   // 文字が枠に入るまで小さくする
   const fit = (page) => page.evaluate(async () => { await document.fonts.ready; for (const e of document.querySelectorAll('[data-fit]')) { let s = parseFloat(getComputedStyle(e).fontSize); while ((e.scrollWidth > e.clientWidth || e.offsetHeight > +e.dataset.fit) && s > 14) e.style.fontSize = (s -= 2) + 'px'; } });
   for (const lang of LANGS.split(',')) {
-    const T = JSON.parse(fs.readFileSync(path.join(STORE, 'text', lang + '.json'), 'utf8')), out = path.join(STORE, LOC[lang]), rtl = lang === 'ar' || lang === 'ur';
+    const T = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/text', lang + '.json'), 'utf8')), out = path.join(STORE, LOC[lang]), rtl = lang === 'ar' || lang === 'ur';
     fs.rmSync(path.join(out, 'screenshots'), { recursive: true, force: true }); fs.mkdirSync(path.join(out, 'screenshots'), { recursive: true });
     const html = (w, h, body) => `<!DOCTYPE html><html lang="${lang}" dir="${rtl ? 'rtl' : 'ltr'}"><style>*{box-sizing:border-box;margin:0}body{width:${w}px;height:${h}px;overflow:hidden;position:relative;font-family:${FONT(lang)};color:#fff}</style>${body}`;
     for (let i = 0; i < 8; i++) {
