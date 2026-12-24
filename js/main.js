@@ -147,6 +147,8 @@ async function afterAd(next, on = true) {
 let hold = 0, holdShown = 0;
 const countIn = () => { show('play'); hold = C.resume.count; holdShown = 0; last = 0; };
 function pause() { if (mode === 'play' && run.state === 'run') show('pause'); }
+const sideways = matchMedia('(orientation:landscape) and (max-height:500px) and (pointer:coarse)'); // 横向きの間は案内を出して止める（見た目は CSS の #turn）
+sideways.addEventListener('change', (e) => { if (e.matches) pause(); });
 $('stop').onclick = pause; $('resume').onclick = () => afterAd(countIn);
 // ---- 広告を見て、少し手前から続ける ---- 安全な所を通るたびに、そのときの様子を控えておく
 let saves = [], conts = 0, offerT = 0;

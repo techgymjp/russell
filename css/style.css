@@ -120,3 +120,7 @@ li.key{color:#ffd35a;font-weight:700}
 #c-ad{text-wrap:balance;word-break:auto-phrase}
 /* バナー広告が出ているときは、上下の余白を詰める */
 .ad .screen{padding-top:calc(env(safe-area-inset-top) + 20px);padding-bottom:14px}.ad #title{padding-top:calc(env(safe-area-inset-top) + 6vh)}.ad #result{gap:8px}.ad #result dl{margin:0}.ad #result dl div{padding:3px 0}
+/* スマホを横向きにしたときの案内 */
+#turn{display:none}
+@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){#turn{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;background:#14224f;font-size:22px;text-align:center}}
+#turn svg{width:72px;height:72px;fill:none;stroke:#ffd35a;stroke-width:1.6;stroke-linecap:round}
