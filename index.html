@@ -5,7 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0f1c44">
 <title>豪雪ラッセル</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a4280'/%3E%3Cpath d='M16 5 27 25H5z' fill='%23fff'/%3E%3Cpath d='M16 12 22 25H10z' fill='%23c5281f'/%3E%3C/svg%3E">
+<!-- web-only -->
+<meta name="description" content="雪に埋もれた線路を、ラッセル車で走り抜ける3Dゲーム。操作は「加速」と「たたむ」の2つだけ。始発が来る前に、雪の壁を割って進め。スマホのブラウザですぐ遊べます。">
+<link rel="canonical" href="https://techgymjp.github.io/russell/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="豪雪ラッセル：電車で除雪 3D雪かきゲーム">
+<meta property="og:description" content="始発が来る前に、雪の壁を割って走り抜けろ！ Snow Plow Train: Blizzard Run — play free in your browser.">
+<meta property="og:url" content="https://techgymjp.github.io/russell/">
+<meta property="og:image" content="https://techgymjp.github.io/russell/img/share.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="豪雪ラッセル">
+<meta name="mobile-web-app-capable" content="yes">
+<!-- /web-only -->
+<!-- web-only -->
+<link rel="icon" href="img/icon-192.png" type="image/png">
+<!-- /web-only -->
 <link rel="modulepreload" href="vendor/three.module.min.js">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -17,12 +34,12 @@
   <div id="hud" hidden>
     <div id="next"><span id="n-name"></span> <b id="n-depth" dir="ltr"></b><i><u id="n-bar"></u></i></div>
     <div id="limit" dir="ltr" hidden></div>
+    <div id="grade" hidden><svg viewBox="0 0 24 24"><path d="M4 18 19 7M11 6h8v8"/></svg><span id="g-text"></span></div>
     <div id="chase"><span data-t="first"></span><b dir="ltr"><i id="gap">0</i> m</b></div>
     <div id="speed" dir="ltr"><b id="kmh">0</b><small>km/h</small></div>
     <div id="points" dir="ltr"><b id="score">0</b><em id="combo">×1</em></div>
     <div id="pop"><b id="pop-main"></b><small id="pop-sub"></small></div>
-    <div id="replay" hidden></div>
-    <div id="timing" dir="ltr"><i class="ok"></i><i class="ng"></i><u></u></div>
+    <div id="timing" dir="ltr"><i class="ok"></i><i id="hot" hidden></i><i class="ng"></i><u></u></div>
   </div>
   <button id="accel" class="pedal" hidden><span data-t="accel"></span></button>
   <button id="fold" class="pedal" hidden><span data-t="fold"></span></button>
@@ -33,9 +50,8 @@
   <section id="title" class="screen">
     <h1 data-t="title"></h1>
     <div class="foot">
+      <div id="stages" hidden><button id="st-prev" aria-label="−">‹</button><b><span id="st-n"></span> <em id="st-rank"></em></b><button id="st-next" aria-label="+">›</button></div>
       <button id="start" class="main" disabled></button>
-      <button id="go-sato" class="main" data-t="sato" hidden></button>
-      <button id="go-hate" class="main night" hidden><span data-t="hate"></span> <span aria-hidden="true">∞</span></button>
       <button id="how" class="sub" data-t="how"></button>
       <select id="lang" data-a="lang"></select>
     </div>
@@ -43,12 +59,15 @@
 
   <section id="howto" class="screen page" hidden>
     <h2 data-t="how"></h2>
-    <ul><li data-t="h1"></li><li data-t="h2"></li><li data-t="h3"></li><li data-t="h4"></li><li data-t="h5"></li><li data-t="h6"></li><li data-t="h7"></li><li data-t="h9"></li><li data-t="h11"></li><li data-t="h8"></li><li data-t="h10"></li><li class="pc" data-t="pc"></li></ul>
+    <ul><li data-t="h1"></li><li data-t="h2"></li><li data-t="h3"></li><li data-t="h4"></li><li class="key" data-t="overRule"></li><li data-t="h5"></li><li data-t="h6"></li><li data-t="h7"></li><li data-t="h9"></li><li data-t="hEdge"></li><li data-t="h11"></li><li data-t="hSlope"></li><li data-t="h10"></li><li data-t="hStage"></li><li class="pc" data-t="pc"></li></ul>
     <button id="close" class="main" data-t="close"></button>
+    <a id="privacy" data-t="privacy" href="https://techgym.jp/privacy-policy/" target="_blank" rel="noopener"></a>
   </section>
 
   <section id="result" class="screen page" hidden>
+    <div id="r-day"></div>
     <h2 id="r-title"></h2>
+    <div id="r-to"></div><div id="r-bar" aria-hidden="true"><i></i><u></u></div>
     <div id="men" aria-hidden="true"></div>
     <dl>
       <div class="big"><dt><span data-t="score"></span><small id="r-best"></small></dt><dd><em id="r-rank"></em><span id="r-score"></span></dd></div>
@@ -58,11 +77,14 @@
       <div><dt data-t="left"></dt><dd id="r-left"></dd></div>
       <div><dt data-t="perfect"></dt><dd id="r-perfect" dir="ltr"></dd></div>
     </dl>
-    <button id="again" class="main" data-t="again"></button>
+    <button id="again" class="main"></button>
     <button id="share" class="sub" data-t="share"></button>
     <button id="home" class="sub" data-t="home"></button>
   </section>
 </div>
 <script type="module" src="js/main.js"></script>
+<!-- web-only -->
+<script>if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+<!-- /web-only -->
 </body>
 </html>

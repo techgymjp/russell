@@ -12,7 +12,7 @@ export function createFx(scene, Q) {
   const geo = new THREE.BufferGeometry();
   const A = (n, a, k) => { const b = new THREE.BufferAttribute(a, k); b.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, b); return b; };
   const bufs = [A('position', start, 3), A('vel', vel, 3), A('info', info, 4), A('kind', kind, 1)]; // info: 生まれた時刻, 寿命, 大きさ, 重さ  kind: 0=煙 1=粒 2=火花
-  const U = { ...BEND, uTime: { value: 0 }, uScale: { value: 500 }, uMap: { value: puffs() }, uS: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) } };
+  const U = { ...BEND, uTime: { value: 0 }, uScale: { value: 500 }, uMap: { value: puffs() }, uS: { value: 0 }, uGale: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) } };
   const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
     uniforms: U, transparent: true, depthWrite: false,
     vertexShader: BEND_GLSL + `
@@ -70,15 +70,15 @@ export function createFx(scene, Q) {
   }
 
   // ---- 降る雪 ----
-  const F = Q.snowfall, fall = new Float32Array(F * 3).map(() => Math.random());
+  let falling = 1; const F = Q.snowfall * 3, fall = new Float32Array(F * 3).map(() => Math.random());
   const fgeo = new THREE.BufferGeometry(); fgeo.setAttribute('position', new THREE.BufferAttribute(fall, 3));
   const flakes = new THREE.Points(fgeo, new THREE.ShaderMaterial({
     uniforms: U, transparent: true, depthWrite: false,
-    vertexShader: `uniform float uTime, uS, uScale; varying float a;
+    vertexShader: `uniform float uTime, uS, uScale, uGale; varying float a;
       void main(){ vec3 p = position;
-        p.x = fract(p.x + uTime * .02 + sin(uTime + p.y * 40.) * .004) * 34. - 17.; p.y = fract(p.y - uTime * .11) * 17.; p.z = -fract(p.z - uS / 60.) * 60. + 12. - uS;
+        p.x = fract(p.x + uTime * (.02 + .5 * uGale) + sin(uTime + p.y * 40.) * .004) * 34. - 17.; p.y = fract(p.y - uTime * (.11 + .3 * uGale)) * 17.; p.z = -fract(p.z - uS / 60.) * 60. + 12. - uS;
         vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp((.03 + .05 * position.x) * uScale / max(1., -mv.z), 1.2, 16.); a = smoothstep(1., 6., -mv.z) * (.4 + .5 * position.y); }`,
+        gl_PointSize = clamp((.03 + .05 * position.x) * (1. + 1.1 * uGale) * uScale / max(1., -mv.z), 1.2, 16. + 12. * uGale); a = smoothstep(1., 6., -mv.z) * (.4 + .5 * position.y + .3 * uGale); }`,
     fragmentShader: `varying float a; void main(){ vec2 c = gl_PointCoord - .5; float d = dot(c,c)*4.; if (d > 1.) discard; gl_FragColor = vec4(.93,.96,1.,(1.-d)*a); }`,
   }));
   flakes.frustumCulled = false; scene.add(flakes);
@@ -95,8 +95,10 @@ export function createFx(scene, Q) {
   }
   return {
     U,
-    lighten(k) { load = k; flakes.geometry.setDrawRange(0, Math.round(F * k)); },
-    dawn(k) { U.uTint.value.set(1 + .06 * k, 1 - .06 * k, 1 - .17 * k); },
+    lighten(k) { load = k; flakes.geometry.setDrawRange(0, Math.round(F / 3 * falling * k)); },
+    weather(snow = 1) { falling = Math.min(3, snow); U.uGale.value = snow > 1 ? 1 : 0; this.lighten(load); }, // 降る雪の量と風
+    boost: 1, // 絶好調のとき雪煙を増やす
+    dawn(k, dark = 1) { U.uTint.value.set(1 + .06 * k, 1 - .06 * k, 1 - .17 * k).multiplyScalar(.3 + .7 * dark); },
     // ぶつかった瞬間・抜けた瞬間のひと噴き
     burst(s, v, depth, big) {
       const n = Math.round((big ? .24 : .14) * N * load * S.amount * Math.min(1.2, .35 + depth * .3));
@@ -106,7 +108,7 @@ export function createFx(scene, Q) {
     // 走っている間ずっと出る雪
     stream(s, v, depth, inWall, dt) {
       const flow = Math.min(1, v / 30);
-      carry += dt * flow * load * S.amount * (inWall ? N * .72 : N * .17);
+      carry += dt * flow * load * this.boost * S.amount * (inWall ? N * .72 : N * .17);
       while (carry > 1) { carry--; jet(-s, v, inWall ? depth : depth * .8); }
       if (inWall) { carryC += dt * flow * S.chunks * M * 1.1; while (carryC > 1) { carryC--; lump(-s, v, depth); } }
     },

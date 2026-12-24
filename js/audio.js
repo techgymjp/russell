@@ -1,5 +1,6 @@
 // 音はすべて計算で作る（音声ファイルなし）。出発の前に全部作り終える
 import { CONFIG as C } from './config.js';
+import { initMusic, playMusic } from './music.js';
 const V = C.sound, TAU = Math.PI * 2;
 let ctx, out, tone, buf = {}, loops = {}, muted = false;
 
@@ -89,6 +90,7 @@ export const audio = {
     out = ctx.createGain(); out.gain.value = V.master;
     tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 18000;
     tone.connect(comp); comp.connect(out); out.connect(ctx.destination);
+    initMusic(ctx, out);
     progress(1);
   },
   // 画面に触れた瞬間に呼ぶ（スマホはこれがないと鳴らない）
@@ -133,6 +135,7 @@ export const audio = {
   bell(near) { this.play('bell', V.bell * near); },
   fold(on) { this.play('fold', V.fold, on ? 1.1 : .85); },
   horn(vol = 1, rate = 1) { this.play('horn', V.horn * vol, rate); },
+  music(level, dawn, bright) { if (loops.wind) playMusic(level, dawn, bright); },
   sleep(on) { if (ctx && loops.wind) (on ? ctx.suspend() : ctx.resume()).catch(() => {}); },
   get muted() { return muted; },
   mute(on) { muted = on; if (out) out.gain.value = on ? 0 : V.master; },

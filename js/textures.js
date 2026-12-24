@@ -129,6 +129,15 @@ export function trees() {
     }
   }));
 }
+// 夜空にゆれる光の幕
+export function aurora() {
+  const W = 512, H = 128;
+  return tex(pixels(W, H, (x, y, o) => {
+    const u = x / W, v = 1 - y / H, foot = .18 + .22 * fbm(u * 3 + 3, 1, 3) + .08 * Math.sin(u * 9), k = v - foot;
+    const ray = .45 + .55 * fbm(u * 46, v * .8 + 7, 3), a = k < 0 ? Math.exp(k * 40) : Math.exp(-k * 4.2), e = Math.min(1, u * 5, (1 - u) * 5) * Math.min(1, (1 - v) * 4) * a * ray, top = Math.min(1, Math.max(0, k * 2.4));
+    o[0] = 255 * e * (.12 + .5 * top); o[1] = 255 * e * (.95 - .6 * top); o[2] = 255 * e * (.55 + .2 * top); o[3] = 255;
+  }));
+}
 // 雪煙：もやもやした4種類の形
 export function puffs() {
   const N = 128;

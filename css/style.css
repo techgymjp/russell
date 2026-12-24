@@ -81,7 +81,6 @@ html:lang(ru) h1{font-size:clamp(28px,9.6vw,44px)}
 #chase.warn{color:#ff7a5c;animation:beat .5s infinite alternate}@keyframes beat{to{opacity:.55}}
 #limit{position:absolute;right:20px;bottom:calc(env(safe-area-inset-bottom) + 262px);width:62px;height:62px;border-radius:50%;background:#fff;border:7px solid #d8281c;color:#14161a;font-size:26px;font-weight:900;line-height:48px;text-align:center;text-shadow:none}
 #speed.over b{color:#ff6a4a}
-#replay{position:absolute;border:4px solid #fff;border-radius:14px;box-shadow:0 6px 20px #0008}
 #men{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 4px;max-width:320px}
 #men svg{width:22px;height:28px}
 #r-rank{font-style:normal;font-size:30px;font-weight:900;color:#1c1e22;background:#ffd35a;border-radius:10px;padding:2px 12px;margin-inline-end:12px;vertical-align:6px}
@@ -89,11 +88,25 @@ html:lang(ru) h1{font-size:clamp(28px,9.6vw,44px)}
 #result{gap:10px}#result dl div{padding:6px 0}#result dd{font-size:24px}#result dl .big dd{font-size:44px;line-height:1.1}
 #result .sub{min-height:46px}
 #hud.cine>:not(#pop),.cine~.pedal,.cine~.icon{visibility:hidden}
-@media(max-height:680px){#limit{bottom:210px;width:50px;height:50px;border-width:6px;line-height:38px;font-size:21px}#chase{bottom:136px}#chase b{font-size:26px}#result dd{font-size:20px}#result dl .big dd{font-size:32px}#result h2{font-size:24px}#men svg{width:16px;height:20px}#result dl div{padding:3px 0}#result dl{margin:0}#result .main{min-height:50px}}
+@media(max-height:680px){#limit{bottom:254px;width:50px;height:50px;border-width:6px;line-height:38px;font-size:21px}#chase{bottom:136px}#chase b{font-size:26px}#result dd{font-size:20px}#result dl .big dd{font-size:32px}#result h2{font-size:24px}#men svg{width:16px;height:20px}#result dl div{padding:3px 0}#result dl{margin:0}#result .main{min-height:50px}}
 #pop.long b{font-size:clamp(22px,7vw,32px);text-wrap:balance}
 #pop.long.go{animation-duration:2.4s}
-.main.night{background:#28406f;box-shadow:0 5px 0 #142244}
-/* 駅の小窓が左上に出ている間は、得点を右へ、合図の文字を小窓の下へよける */
-#hud.wipe #points{left:auto;right:20px}#hud.wipe #pop{top:max(21%,calc(env(safe-area-inset-top) + 74px + min(12.5vh,27vw) + 12px))}
 #r-title{font-size:clamp(22px,7.2vw,30px);text-wrap:balance}
 #limit.wide{font-size:21px;letter-spacing:-.03em}@media(max-height:680px){#limit.wide{font-size:17px}}
+li.key{color:#ffd35a;font-weight:700}
+#privacy{color:#c9d6f5;font-size:14px;padding:10px}
+#limit.min{background:#1f5fc4;border-color:#fff;color:#fff}
+#r-to{font-size:24px;font-weight:800;color:#ffd35a}
+#r-bar{position:relative;width:100%;max-width:320px;height:10px;border-radius:5px;background:#ffffff2e;margin:2px 0 8px}#r-bar i{display:block;height:100%;border-radius:5px;background:#ffd35a}
+#r-bar u{position:absolute;top:-5px;width:4px;height:20px;margin-inline-start:-2px;border-radius:2px;background:#fff}
+#timing #hot{background:#fff3b0}
+#stages{display:flex;align-items:center;justify-content:space-between;font-size:18px}#stages button{width:48px;height:44px;border-radius:12px;background:#14224fcc;font-size:24px;line-height:1}#stages button:disabled{opacity:.3}
+[dir=rtl] #stages{flex-direction:row-reverse}
+#r-day{font-size:16px;font-weight:700;color:#c9d6f5}
+#hud.fever{box-shadow:inset 0 0 60px 6px #ffb52ab0}#hud.fever #speed:not(.over) b,#hud.fever #points b{color:#ffd35a}
+#pop.hot b{color:#fff3b0;text-shadow:0 0 18px #ffae2b,0 2px 0 #0008}
+#stages b{text-align:center;padding:0 6px}#stages em{font-style:normal;color:#ffd35a}
+#grade{position:absolute;left:20px;bottom:calc(env(safe-area-inset-bottom) + 262px);display:flex;align-items:center;gap:4px;padding:6px 12px 6px 8px;border-radius:10px;background:#f0b21e;color:#1c1e22;font-size:17px;font-weight:900;text-shadow:none}
+#grade[hidden]{display:none}#grade svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}#grade.down svg{transform:scaleY(-1)}
+@media(max-height:680px){#grade{bottom:204px;font-size:15px}}
+#stages b{flex:1;align-self:stretch;display:flex;align-items:center;justify-content:center;gap:8px;margin:0 6px;border-radius:12px;background:#14224fcc}

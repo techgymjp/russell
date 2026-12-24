@@ -1,0 +1,6 @@
+{
+  "appId": "jp.techgym.russell",
+  "appName": "豪雪ラッセル",
+  "webDir": "www",
+  "android": { "backgroundColor": "#0f1c44" }
+}

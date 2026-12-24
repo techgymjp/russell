@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { CONFIG as C } from './config.js';
 import * as X from './textures.js';
 import { setBend } from './bend.js';
+import { gradeAt } from './physics.js';
 import { buildTrain, buildFirstTrain, metal, PERSON, merge, box, cyl } from './train.js';
 const { rnd, noise, fbm, FOG } = X;
 
@@ -41,12 +42,12 @@ export function createWorld(scene, Q, renderer, first) {
   // 前照灯
   const lamp = new THREE.SpotLight('#ffd9a0', 90, 110, .3, .85, 1.05); lamp.position.set(0, 3.7, 3); lamp.target.position.set(0, .2, -26); follow.add(lamp, lamp.target);
 
-  const [night, dawnTex] = X.skies(), uDawn = { value: 0 };
+  const [night, dawnTex] = X.skies(), uDawn = { value: 0 }, uHaze = { value: 0 }, uFogC = { value: scene.fog.color };
   const skyMat = new THREE.MeshBasicMaterial({ map: night, fog: false, depthWrite: false, toneMapped: false });
   skyMat.onBeforeCompile = (s) => { // 夜明け前から朝焼けへ溶けこませる
-    s.uniforms.uDawn = uDawn; s.uniforms.uMap2 = { value: dawnTex };
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDawn; uniform sampler2D uMap2;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uMap2, vMapUv).rgb, uDawn);');
+    s.uniforms.uDawn = uDawn; s.uniforms.uHaze = uHaze; s.uniforms.uFogC = uFogC; s.uniforms.uMap2 = { value: dawnTex };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDawn, uHaze; uniform vec3 uFogC; uniform sampler2D uMap2;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uMap2, vMapUv).rgb, uDawn); diffuseColor.rgb = mix(diffuseColor.rgb, uFogC / max(diffuse, vec3(.05)), uHaze);');
   };
   const disc = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), new THREE.MeshBasicMaterial({ map: X.sunGlow(), transparent: true, blending: THREE.AdditiveBlending, fog: false, depthWrite: false, toneMapped: false }));
   disc.renderOrder = -1; disc.visible = false; follow.add(disc);
@@ -61,14 +62,16 @@ export function createWorld(scene, Q, renderer, first) {
     const n = bump.clone(); n.needsUpdate = true; n.repeat.set(rx, ry);
     return new THREE.MeshLambertMaterial({ color, normalMap: n, normalScale: new THREE.Vector2(ns, ns) });
   };
-  let run = first, time = 0;
+  let run = first, look = first.R.look, time = 0;
   // ---- 雪原 ---- 起伏のある地面を1枚作り、前へ送り直して使い回す
   const P = 120, xs = [HALF, HALF + .05, 2.4, 3, 3.8, 4.8, 6, 7.5, 9.5, 12, 15, 19, 24, 30, 38, 48, 62, 80, 105, 140], NZ = 60;
-  let theme = 'sato';
-  const hill = (x, z, th = theme) => {
+  const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  const hill = (x, z) => {
     const a = Math.abs(x), far = Math.min(1, Math.max(0, (a - 9) / 40));
     const berm = Math.exp(-Math.pow((a - 3.7) / 1.3, 2)) * (.35 + .75 * noise(z / 7.5 + (x > 0 ? 40 : 0), 3, 16));   // 線路わきの雪の土手
-    return GROUND - .06 + berm + .5 * Math.min(1, (a - HALF) / 6) * fbm(x / 9 + 50, z / 7.5, 3, 0, 16) + far * (th === 'sato' ? .7 : 9) * Math.pow(fbm(x / 34 + 9, z / 30, 3, 0, 4), 2);
+    const bank = look.bank ? look.bank * smooth(5.3, 8, a) * (.82 + .36 * noise(z / 6 + 9, x > 0 ? 3 : 8, 20)) : 0; // 線路の両側にそびえる雪の壁
+    const wet = look.water === 'sea' ? smooth(10, 17, x) : look.water === 'ice' ? smooth(14, 24, a) * (1 - smooth(75, 110, a)) : 0; // 水辺へ下がる
+    return -6 * wet + (1 - wet) * (GROUND - .06 + berm + bank + .5 * Math.min(1, (a - HALF) / 6) * fbm(x / 9 + 50, z / 7.5, 3, 0, 16) + far * look.hills * Math.pow(fbm(x / 34 + 9, z / 30, 3, 0, 4), 2));
   };
   const flat = { value: [new THREE.Vector4(1e5, 1, 0, 3), new THREE.Vector4(1e5, 1, 0, 3), new THREE.Vector4(1e5, 1, 0, 3), new THREE.Vector4(1e5, 1, 0, 3)] };
   const groundMat = snowMat('#c3d0e8', 1.2);
@@ -77,21 +80,21 @@ export function createWorld(scene, Q, renderer, first) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uFlat[4];')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         float wz = (modelMatrix * vec4(position, 1.)).z;
-        for (int i = 0; i < 4; i++) { float k = smoothstep(uFlat[i].y + uFlat[i].w, uFlat[i].y, abs(wz - uFlat[i].x)) * max(step(uFlat[i].z, 0.), smoothstep(60., 30., abs(position.x))); transformed.y = mix(transformed.y, uFlat[i].z, k); }`);
+        for (int i = 0; i < 4; i++) { float k = smoothstep(uFlat[i].y + uFlat[i].w, uFlat[i].y, abs(wz - uFlat[i].x)) * max(step(uFlat[i].z, 0.), smoothstep(60., 30., abs(position.x)) * step(-.6, position.y)); transformed.y = mix(transformed.y, uFlat[i].z, k); }`);
   };
-  const side = (dir, th) => {
+  const side = (dir) => {
     const pos = [], nor = [], uv = [], idx = [], W = xs.length, n = new THREE.Vector3();
     for (let j = 0; j <= NZ; j++) xs.forEach((x, i) => {
-      const X0 = x * dir, Z = j / NZ * P, h = i === 0 ? -.3 : hill(X0, Z, th), e = .3;
-      n.set(hill(X0 - e, Z, th) - hill(X0 + e, Z, th), 2 * e, -(hill(X0, Z - e, th) - hill(X0, Z + e, th))).normalize();
+      const X0 = x * dir, Z = j / NZ * P, h = i === 0 ? -.3 : hill(X0, Z), e = .3;
+      n.set(hill(X0 - e, Z) - hill(X0 + e, Z), 2 * e, -(hill(X0, Z - e) - hill(X0, Z + e))).normalize();
       if (i === 0) n.set(-dir, .15, 0);
       pos.push(X0, h, -Z); nor.push(n.x, n.y, n.z); uv.push(X0 / 5 + (i ? 0 : .15), Z / 5);
     });
     for (let j = 0; j < NZ; j++) for (let i = 0; i < W - 1; i++) { const a = j * W + i, b = a + W; dir > 0 ? idx.push(a, a + 1, b, a + 1, b + 1, b) : idx.push(a, b, a + 1, a + 1, b, b + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
   };
-  const tiles = [], lands = { sato: [side(-1, 'sato'), side(1, 'sato')], hate: [side(-1, 'hate'), side(1, 'hate')] };
-  for (let i = 0; i < 4; i++) { const t = new THREE.Group(); for (const g of lands.sato) { const m = new THREE.Mesh(g, groundMat); m.receiveShadow = true; m.frustumCulled = false; t.add(m); } scene.add(t); tiles.push(t); }
+  const tiles = []; let land = [side(-1), side(1)];
+  for (let i = 0; i < 4; i++) { const t = new THREE.Group(); for (const g of land) { const m = new THREE.Mesh(g, groundMat); m.receiveShadow = true; m.frustumCulled = false; t.add(m); } scene.add(t); tiles.push(t); }
 
   // ---- 線路 ----
   const LEN = 420, scrolls = [], plane = (w, l, mat, y, z, parent) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l, 1, Math.round(l / 4)), mat); m.frustumCulled = false; m.rotation.x = -Math.PI / 2; m.position.set(0, y, z); m.receiveShadow = true; parent.add(m); return m; };
@@ -103,12 +106,18 @@ export function createWorld(scene, Q, renderer, first) {
   const coverMat = snowMat('#c3d0e8', .9, HALF * 2 / 3.5, 330 / 3.5); scrolls.push([coverMat.normalMap, 3.5, () => 1.2]);
   plane(HALF * 2, 330, coverMat, C.snow.trackDepth, -165, cover);
 
+  // ---- 海と、凍った湖 ----
+  const wetMat = new THREE.MeshStandardMaterial({ color: '#23405c', roughness: .3, metalness: .1 }), wetG = new THREE.PlaneGeometry(280, 420, 14, 80), wet = new THREE.Mesh(wetG, wetMat);
+  wet.rotation.x = -Math.PI / 2; wet.position.set(0, -2, -130); wet.receiveShadow = true; follow.add(wet); wetMat.normalMap = bump.clone(); wetMat.normalMap.needsUpdate = true; wetMat.normalMap.repeat.set(20, 30);
+  const veil = new THREE.Mesh(new THREE.PlaneGeometry(620, 190), new THREE.MeshBasicMaterial({ map: X.aurora(), transparent: true, blending: THREE.AdditiveBlending, fog: false, depthWrite: false, toneMapped: false })); // 光の幕
+  veil.renderOrder = -1; veil.position.set(0, 140, -515); follow.add(veil);
+
   // ---- 木と電柱・電線 ----
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p3 = new THREE.Vector3(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  const repeated = (geo, mat, count, gap, place, only) => {
+  const repeated = (geo, mat, count, gap, place, tag) => { // tag: 景色の set にこの名前があるステージだけに置く
     const im = new THREE.InstancedMesh(geo, mat, count); im.frustumCulled = false; scene.add(im); if (mat.map === treeTex) treeMeshes.push(im); let last = null, at = null;
     return (s) => {
-      im.visible = !only || only === theme; if (!im.visible) return;
+      im.visible = !tag || (' ' + look.set + ' ').includes(` ${tag} `); if (!im.visible) return;
       const base = Math.floor((s - 30) / gap); if (base === last && at === run) return; last = base; at = run;
       for (let i = 0; i < count; i++) { place(base + count - 1 - i); im.setMatrixAt(i, m4.compose(p3, q, s3)); }
       im.instanceMatrix.needsUpdate = true;
@@ -116,15 +125,15 @@ export function createWorld(scene, Q, renderer, first) {
   };
   const treeTex = X.trees(), per = Math.round(Q.trees / 3), tgap = 300 / per;
   const nearMark = (z, r) => run.order.some((m) => m.type !== 'wall' && m.type !== 'curve' && z > m.start - r && z < m.end + r);
-  const treeMeshes = [], props = [0, 1, 2].map((k) => {
+  const treeMeshes = [], props = [0, 1, 2, 3, 4, 5, 6].map((kind) => { const k = kind % 3; // 4つ目からは、深い森のステージだけ
     const g = new THREE.PlaneGeometry(4.6, 9.2); g.translate(0, 4.4, 0);
     for (let i = 0; i < 4; i++) g.attributes.uv.setX(i, (k + g.attributes.uv.getX(i)) / 3);
     g.attributes.normal.array.forEach((_, i, a) => { a[i] = i % 3 === 1 ? .9 : i % 3 === 2 ? .45 : 0; });
     return repeated(g, new THREE.MeshLambertMaterial({ map: treeTex, alphaTest: .45, side: THREE.DoubleSide }), per, tgap, (n) => {
-      const a = n * 3 + k, sd = rnd(a) < .5 ? -1 : 1, z = (n + rnd(a + .4)) * tgap, x = sd * (10 + Math.pow(rnd(a + .6), 1.5) * 62), h = .62 + rnd(a + .3) * .75;
-      const thin = theme === 'hate' ? rnd(a + .77) < .5 : Math.abs(x) < 20 && rnd(a + .77) < .6; // 里は田んぼ、果ては木がまばら
-      p3.set(x, hill(x, ((z % P) + P) % P) - .3, -z); q.identity(); s3.set(h * (sd < 0 ? -1 : 1), thin || nearMark(z, 14) && Math.abs(x) < 34 ? 0 : h, h);
-    });
+      const a = n * 7 + kind, sd = rnd(a) < .5 ? -1 : 1, z = (n + rnd(a + .4)) * tgap, [near, wide, big, few] = look.trees, x = sd * (near + Math.pow(rnd(a + .6), 1.5) * wide), h = (.62 + rnd(a + .3) * .75) * big;
+      const y = hill(x, ((z % P) + P) % P), thin = y < -.5 || Math.abs(x) < 20 && rnd(a + .77) < few;
+      p3.set(x, y - .3, -z); q.identity(); s3.set(h * (sd < 0 ? -1 : 1), thin || nearMark(z, 14) && Math.abs(x) < 34 ? 0 : h, h);
+    }, kind > 2 ? 'forest' : '');
   });
   const wood = '#4a4038', pp = [cyl(.13, 8, wood, 0, 4, 0, 0, 0, 0, .1, 8), box(1.9, .12, .12, wood, 0, 7.2, 0), box(1.3, .1, .1, wood, 0, 6.5, 0), box(1.9, .06, .15, '#dfe7f5', 0, 7.29, 0)];
   for (const x of [-.8, 0, .8]) {
@@ -133,21 +142,53 @@ export function createWorld(scene, Q, renderer, first) {
   }
   props.push(repeated(merge(pp), new THREE.MeshLambertMaterial({ vertexColors: true }), 8, 38, (n) => { p3.set(-7.2, .3, -n * 38 - 9); s3.set(1, 1, 1); q.identity(); }));
 
-  // ---- 里：田んぼのあぜ、農家、かかし ／ 果て：防雪柵 ----
+  // ---- 田んぼのあぜ、農家、かかし ----
   const cloth0 = new THREE.MeshLambertMaterial({ vertexColors: true }), glow0 = new THREE.MeshBasicMaterial({ vertexColors: true });
   const aze = []; for (const x of [-1, 1]) { for (const d of [13, 27, 43, 62]) aze.push(cyl(.55, 30, '#dfe7f6', x * d, 0, -15, Math.PI / 2, 0, 0, .55, 8)); aze.push(cyl(.5, 50, '#dfe7f6', x * 37, 0, -1, 0, 0, Math.PI / 2, .5, 8)); }
-  props.push(repeated(merge(aze), new THREE.MeshLambertMaterial({ vertexColors: true, color: '#c3d0e8' }), 11, 30, (n) => { p3.set(0, GROUND + .1, -n * 30); q.identity(); s3.set(1, nearMark(n * 30 + 15, 15) ? 0 : .9, 1); }, 'sato'));
+  props.push(repeated(merge(aze), new THREE.MeshLambertMaterial({ vertexColors: true, color: '#c3d0e8' }), 11, 30, (n) => { p3.set(0, GROUND + .1, -n * 30); q.identity(); s3.set(1, nearMark(n * 30 + 15, 15) ? 0 : .9, 1); }, 'farm'));
   const slope = (w, d, y, pitch, parts, thick, color) => { for (const x of [-1, 1]) parts.push(box(w, thick, d, color, x * w * .5 * Math.cos(pitch) * .97, y, 0, 0, 0, -x * pitch)); };
   const house = [box(8, 3, 11, '#b8ab98', 0, 1.4, 0), box(8.1, 1.1, 11.1, '#54463a', 0, .5, 0), box(4, 2.4, 4.5, '#6b5a4a', 5.6, 1.1, 2)];
   for (const z of [-5.5, -1.8, 1.8, 5.5]) house.push(box(8.12, 3, .18, '#40342b', 0, 1.4, z)); for (const z of [-5.4, 5.4]) house.push({ g: new THREE.CylinderGeometry(0, 4.0, 3.4, 4, 1), color: '#9d907e', p: [0, 4.4, z], r: [0, Math.PI / 4, 0], s: [1.35, 1, .03] });
   slope(6.6, 12.6, 4.6, .82, house, .3, '#3c3530'); slope(6.4, 12.3, 4.95, .82, house, .55, '#eaf0fb'); house.push(box(4.8, .4, 5.4, '#eaf0fb', 5.8, 2.5, 2, 0, 0, -.18), box(.5, .9, .5, '#4a4540', 1.6, 7.0, 2));
   const hw = []; for (const x of [-4.08, 4.08]) for (const z of [-3.6, 0, 3.6]) hw.push(box(.04, 1.1, 1.7, '#ffc873', x, 1.6, z)); hw.push(box(2.4, 1.1, .04, '#ffc873', 0, 1.6, -5.62), box(2.4, 1.1, .04, '#ffc873', 0, 1.6, 5.62));
   const atHouse = (n) => { const sd = rnd(n + .1) < .5 ? -1 : 1, z = n * 62 + rnd(n) * 20, x = sd * (23 + rnd(n + .5) * 22); p3.set(x, GROUND + .1, -z); q.setFromEuler(new THREE.Euler(0, rnd(n + .2) * 1.2 - .6, 0)); s3.setScalar(nearMark(z, 16) ? 0 : 1); };
-  props.push(repeated(merge(house), cloth0, 6, 62, atHouse, 'sato'), repeated(merge(hw), glow0, 6, 62, atHouse, 'sato'));
+  props.push(repeated(merge(house), cloth0, 6, 62, atHouse, 'house'), repeated(merge(hw), glow0, 6, 62, atHouse, 'house'));
   const crow = [cyl(.05, 2.2, '#6b553f', 0, 1.1, 0), cyl(.04, 1.7, '#6b553f', 0, 1.5, 0, 0, 0, Math.PI / 2), cyl(.36, .9, '#5a6f96', 0, 1.25, 0, 0, 0, 0, .26, 9), cyl(.12, 1.3, '#5a6f96', 0, 1.5, 0, 0, 0, Math.PI / 2, .12, 7), cyl(.17, .32, '#d9c7a0', 0, 1.95, 0, 0, 0, 0, .17, 9), cyl(.46, .24, '#a88a52', 0, 2.2, 0, 0, 0, 0, .02, 12), cyl(.36, .16, '#eef3fc', 0, 2.31, 0, 0, 0, 0, .02, 10)];
-  props.push(repeated(merge(crow), cloth0, 5, 83, (n) => { const z = n * 83 + 31; p3.set((n % 2 ? -1 : 1) * (9.5 + rnd(n) * 2.5), GROUND + .1, -z); q.setFromEuler(new THREE.Euler(0, (n % 2 ? 1 : -1) * 1.1 + Math.PI, .06)); s3.setScalar(nearMark(z, 12) ? 0 : 1); }, 'sato'));
-  const fence = []; for (const z of [0, -4, -8]) fence.push(box(.16, 3.2, .16, '#4d4137', 0, 1.6, z), box(.12, 2.4, .12, '#4d4137', -.7, 1, z, 0, 0, -.6)); for (let i = 0; i < 6; i++) fence.push(box(.07, .3, 8.6, i % 2 ? '#75624f' : '#665544', 0, .8 + i * .45, -4), box(.09, .05, 8.6, '#e8eefa', 0, .98 + i * .45, -4)); fence.push(cyl(1.1, 8.8, '#dfe7f6', .7, 0, -4, Math.PI / 2, 0, 0, 1.1, 9));
-  props.push(repeated(merge(fence), cloth0, 14, 9.4 * 3, (n) => { const z = n * 28.2; p3.set(8.4, GROUND, -z); q.identity(); s3.setScalar(rnd(n) < .3 || nearMark(z + 4, 14) ? 0 : 1); }, 'hate'));
+  props.push(repeated(merge(crow), cloth0, 5, 83, (n) => { const z = n * 83 + 31; p3.set((n % 2 ? -1 : 1) * (9.5 + rnd(n) * 2.5), GROUND + .1, -z); q.setFromEuler(new THREE.Euler(0, (n % 2 ? 1 : -1) * 1.1 + Math.PI, .06)); s3.setScalar(nearMark(z, 12) ? 0 : 1); }, 'farm'));
+
+  // ---- 湯けむりの里：2階建ての宿、赤いちょうちん、湯気 ----
+  const inn = [box(9, 5.8, 14, '#6e5442', 0, 2.8, 0), box(9.2, .3, 14.4, '#3c2f27', 0, 2.9, 0), box(9.1, .9, 14.1, '#4a4440', 0, .4, 0)], iw = [];
+  slope(7.4, 16, 7.3, .62, inn, .3, '#37302c'); slope(7.2, 15.7, 7.7, .62, inn, .6, '#eaf0fb');
+  for (const x of [-4.56, 4.56]) for (const y of [1.6, 4.3]) for (let i = 0; i < 5; i++) { iw.push(box(.05, 1.3, 1.9, '#ffbe6a', x, y, -5.4 + i * 2.7)); inn.push(box(.12, 1.4, .1, '#33271f', x, y, -5.4 + i * 2.7), box(.12, .1, 2.1, '#33271f', x, y, -5.4 + i * 2.7)); }
+  for (const z of [-7.05, 7.05]) for (const y of [1.6, 4.3]) iw.push(box(5, 1.2, .05, '#ffbe6a', 0, y, z));
+  const atInn = (n) => { const sd = n % 2 ? 1 : -1, z = n * 26 + rnd(n) * 6; p3.set(sd * (17.5 + rnd(n + .5) * 7), GROUND + .1, -z); q.setFromEuler(new THREE.Euler(0, rnd(n + .2) * .5 - .25, 0)); s3.setScalar(nearMark(z, 14) ? 0 : .85 + rnd(n + .7) * .3); };
+  props.push(repeated(merge(inn), cloth0, 13, 26, atInn, 'onsen'), repeated(merge(iw), glow0, 13, 26, atInn, 'onsen'));
+  const lan = [], lanP = []; for (const x of [-9, 9]) { lanP.push(cyl(.06, 3.4, '#3a2c24', x, 1.7, 0), box(.7, .1, .1, '#3a2c24', x, 3.3, 0), box(.9, .12, .3, '#eef3fc', x, 3.42, 0)); lan.push(cyl(.26, .62, '#ff5a32', x, 2.9, 0, 0, 0, 0, .26, 10)); }
+  const atLan = (n) => { p3.set(0, .4, -n * 13); q.identity(); s3.setScalar(nearMark(n * 13, 5) ? 0 : 1); };
+  props.push(repeated(merge(lanP), cloth0, 25, 13, atLan, 'onsen'), repeated(merge(lan), glow0, 25, 13, atLan, 'onsen'));
+  const steamMat = new THREE.MeshBasicMaterial({ map: X.sunGlow(), transparent: true, opacity: .3, depthWrite: false, color: '#dfe6f4' });
+  props.push(repeated(new THREE.PlaneGeometry(9, 13), steamMat, 18, 18, (n) => { const sd = rnd(n) < .5 ? -1 : 1; p3.set(sd * (11 + rnd(n + .3) * 24), 5 + rnd(n + .6) * 5, -n * 18); q.identity(); s3.setScalar(.7 + rnd(n + .8)); }, 'onsen'));
+  // ---- 防雪柵 ----
+  const fence = []; for (let i = 0; i < 5; i++) fence.push(box(.16, 3.6, .16, '#59636f', 0, 1.6, -i * 3, 0, 0, -.18)); for (let i = 0; i < 6; i++) fence.push(box(.05, .32, 12.6, '#8e9aa8', -.12 + i * .1, .7 + i * .52, -6, 0, 0, -.18)); fence.push(box(.3, .16, 12.6, '#eef3fc', .42, 3.5, -6));
+  for (const d of [-1, 1]) props.push(repeated(merge(fence), cloth0, 22, 15, (n) => { p3.set(d * 12, GROUND + hill(d * 12, 0) - .4, -n * 15); q.setFromEuler(new THREE.Euler(0, d > 0 ? 0 : Math.PI, 0)); if (d < 0) p3.z -= 12; s3.setScalar(nearMark(n * 15 + 6, 14) ? 0 : 1); }, 'fence'));
+  // ---- 操車場：並んだ線路、止まった貨車、照明塔 ----
+  const yr = []; for (const x of [-20, -15.5, -11, 11, 15.5, 20]) for (const d of [-.62, .62]) yr.push(box(.1, .14, 30, '#8f9bad', x + d, .72, -15));
+  props.push(repeated(merge(yr), cloth0, 11, 30, (n) => { p3.set(0, 0, -n * 30); q.identity(); s3.setScalar(1); }, 'yard'));
+  const wag = [box(2.7, 2.5, 11.5, '#ffffff', 0, 2.3, 0), box(2.3, .4, 11.9, '#30343c', 0, .95, 0), box(2.8, .3, 11.6, '#eef3fc', 0, 3.7, 0)]; for (const z of [-4, -2.8, 2.8, 4]) for (const x of [-.7, .7]) wag.push(cyl(.42, .2, '#1f2228', x, .75, z, 0, 0, Math.PI / 2, .42, 12)); for (let i = -5; i < 6; i++) wag.push(box(2.8, 2.4, .08, '#cfd4da', 0, 2.3, i * 1.05));
+  const wagMat = new THREE.MeshLambertMaterial({ vertexColors: true, color: '#7b6a62' });
+  props.push(repeated(merge(wag), wagMat, 60, 4.4, (n) => { const lane = ((n % 3) + 3) % 3, car = Math.floor(n / 3), side = Math.floor(car / 7) % 2 ? 1 : -1; p3.set(side * (11 + lane * 4.5), .1, -car * 13.2); q.identity(); s3.setScalar(rnd(Math.floor(car / 7) * 3 + lane) < .35 || nearMark(car * 13.2, 11) ? 0 : 1); }, 'yard'));
+  const tow = [], twL = []; for (const x of [-1, 1]) for (const z of [-1, 1]) tow.push(cyl(.09, 17, '#4a525e', x * .8, 8.5, z * .8, z * .035, 0, -x * .035, .09, 6)); for (let i = 1; i < 6; i++) tow.push(box(1.7 - i * .15, .08, 1.7 - i * .15, '#4a525e', 0, i * 2.8, 0)); tow.push(box(4, .3, .5, '#4a525e', 0, 17, 0)); for (const x of [-1.5, -.5, .5, 1.5]) twL.push(box(.75, .6, .2, '#fff3d0', x, 17.4, .3));
+  const glowG = new THREE.PlaneGeometry(20, 20); glowG.translate(0, 17.4, .6); const atTow = (n) => { p3.set((n % 2 ? 1 : -1) * 26, .3, -n * 45); q.identity(); s3.setScalar(1); };
+  props.push(repeated(merge(tow), cloth0, 8, 45, atTow, 'yard'), repeated(merge(twL), glow0, 8, 45, atTow, 'yard'), repeated(glowG, new THREE.MeshBasicMaterial({ map: X.sunGlow(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .8 }), 8, 45, atTow, 'yard'));
+  // ---- 海：灯台と漁船 ----
+  const lh = [cyl(9, 4, '#5a6474', 0, -1, 0, 0, 0, 0, 5.5, 9), cyl(5.4, .7, '#e8eef9', 0, 1.2, 0, 0, 0, 0, 4.8, 9), cyl(1.7, 13, '#f3f5f8', 0, 7.5, 0, 0, 0, 0, 1.2, 14), cyl(1.52, 1.8, '#c23a2c', 0, 7.5, 0, 0, 0, 0, 1.45, 14), cyl(1.9, .3, '#3a4150', 0, 14, 0, 0, 0, 0, 1.9, 14), cyl(1.3, 1.2, '#c23a2c', 0, 16.5, 0, 0, 0, 0, .1, 14)];
+  const atLh = (n) => { p3.set(62, 0, -n * 330 - 190); q.identity(); s3.setScalar(1.2); };
+  props.push(repeated(merge(lh), cloth0, 2, 330, atLh, 'sea'), repeated(merge([cyl(1, 1.7, '#ffe7a8', 0, 15, 0, 0, 0, 0, 1, 12)]), glow0, 2, 330, atLh, 'sea'));
+  const boat = [box(2.6, 1.1, 8, '#e9edf2', 0, .4, 0), box(2.7, .3, 8.1, '#2f5d8c', 0, .8, 0), box(1.8, 1.7, 2.4, '#dfe4ea', 0, 1.7, 1.2), box(2, .25, 2.7, '#eef3fc', 0, 2.65, 1.2), cyl(.07, 4.4, '#4a4038', 0, 3, -1), { g: new THREE.ConeGeometry(1.3, 2.4, 4), color: '#e9edf2', p: [0, .45, -4.9], r: [-Math.PI / 2, Math.PI / 4, 0], s: [1, 1, .55] }];
+  props.push(repeated(merge(boat), cloth0, 6, 64, (n) => { p3.set(26 + rnd(n) * 30, -2, -n * 64 - rnd(n + .3) * 30); q.setFromEuler(new THREE.Euler(0, rnd(n + .4) * 3, .04)); s3.setScalar(1); }, 'sea'));
+  // ---- 凍った湖：氷の上の、釣りの小さなテント ----
+  const tent = [], TC = ['#d8583a', '#e0a83a', '#4a86c4']; TC.forEach((c, i) => { const x = i * 7 - 7, z = i % 2 * 5; tent.push({ g: new THREE.ConeGeometry(1.9, 2.5, 4), color: c, p: [x, 1.2, z], r: [0, Math.PI / 4 + i, 0], s: [1, 1, 1] }, { g: new THREE.ConeGeometry(.9, .7, 4), color: '#eef3fc', p: [x, 2.2, z], r: [0, Math.PI / 4 + i, 0], s: [1, 1, 1] }); });
+  props.push(repeated(merge(tent), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#5a3a20' }), 7, 50, (n) => { p3.set((n % 2 ? 1 : -1) * (34 + rnd(n) * 18), -1.3, -n * 50); q.setFromEuler(new THREE.Euler(0, rnd(n + .2) * 3, 0)); s3.setScalar(1); }, 'lake'));
 
   // ---- 雪の壁 ---- 真ん中は車両が進んだぶんだけ削れ、左右の土手は残る
   const wallMat = snowMat('#f3f7ff', 1.5);
@@ -165,7 +206,7 @@ export function createWorld(scene, Q, renderer, first) {
   const steelMat = metal(X.grime(), X.envMap(renderer));
   // ---- 踏切・ポイント ----
   const lam = new THREE.MeshLambertMaterial({ vertexColors: true }), basic = (c) => new THREE.MeshBasicMaterial({ color: c });
-  const roadTex = X.road(), bed2 = X.trackBed(), chev = X.chevron(); chev.repeat.set(2, C.fold.window / 2); bed2.repeat.set(1.4, 7);
+  const roadTex = X.road(), bed2 = X.trackBed(), chev = X.chevron(); chev.repeat.set(2, 1); bed2.repeat.set(1.4, 7);
   const roadMat = new THREE.MeshLambertMaterial({ map: roadTex }), bedMat = new THREE.MeshLambertMaterial({ map: bed2 });
   const stripMat = new THREE.MeshBasicMaterial({ map: chev, transparent: true, depthWrite: false }), RED = basic('#ff2a18'), DARK = basic('#3a0f0c'), BLUE = basic('#57b7ff'), YEL = basic('#ffc21a'), GRN = basic('#35e08a');
   const ball = new THREE.SphereGeometry(.2, 12, 8);
@@ -173,10 +214,10 @@ export function createWorld(scene, Q, renderer, first) {
   const makeMark = (m) => {
     const g = new THREE.Group(); const L = m.length, parts = [], reds = [];
     const lampAt = (mat, x, y, z, s = 1) => { const b = new THREE.Mesh(ball, mat); b.position.set(x, y, z); b.scale.setScalar(s); g.add(b); return b; };
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2 + .8, C.fold.window), stripMat); strip.rotation.x = -Math.PI / 2; strip.position.set(0, .56, C.fold.window / 2); g.add(strip);
+    const win = m.window, strip = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2 + .8, win), stripMat); strip.geometry.attributes.uv.array.forEach((v, i, a) => { if (i % 2) a[i] = v * win / 2; }); strip.rotation.x = -Math.PI / 2; strip.position.set(0, .56, win / 2); g.add(strip);
     // 黄色い柱＝たたみ始め、緑の柱＝開いてよい
     for (const x of [-1, 1]) {
-      for (const [z, c, mt] of [[C.fold.window, '#e0a010', YEL], [-L, '#1f9d62', GRN]]) {
+      for (const [z, c, mt] of [[win, '#e0a010', YEL], [-L, '#1f9d62', GRN]]) {
         for (let i = 0; i < 6; i++) parts.push(cyl(.09, .5, i % 2 ? c : '#1c1e22', x * 3.1, .55 + i * .5, z)); lampAt(mt, x * 3.1, 3.65, z, 1.2);
       }
     }
@@ -229,6 +270,16 @@ export function createWorld(scene, Q, renderer, first) {
     return { g };
   };
 
+  // ---- 坂 ---- 入口の両わきに、上りか下りかの矢印の板
+  const makeSlope = (o) => {
+    const g = new THREE.Group(), parts = [], up = o.grade > 0 ? 1 : -1;
+    for (const d of [-1, 1]) {
+      const x = d * 4.6; parts.push(cyl(.08, 3.4, '#30343c', x, 1.7, 0), box(1.9, 1.5, .1, '#1c1e22', x, 3.7, -.02), box(1.75, 1.35, .1, '#f0b21e', x, 3.7, .02), box(1.9, .12, .2, '#eef3fc', x, 4.5, 0));
+      const a = up * .55; parts.push(box(1.25, .2, .06, '#1c1e22', x, 3.7, .09, 0, 0, a)); for (const k of [-1, 1]) parts.push(box(.55, .2, .06, '#1c1e22', x + Math.cos(a) * .5 - Math.cos(a + k * .75) * .2, 3.7 + Math.sin(a) * .5 - Math.sin(a + k * .75) * .2, .09, 0, 0, a + k * .75));
+    }
+    g.add(new THREE.Mesh(merge(parts), lam)); return { g };
+  };
+
   const train = buildTrain(steelMat); scene.add(train);
   const first1 = buildFirstTrain(steelMat); first1.visible = false; scene.add(first1);
 
@@ -279,39 +330,48 @@ export function createWorld(scene, Q, renderer, first) {
     for (const m of [coats, arms, rests, men]) m.instanceMatrix.needsUpdate = true;
   }
   // ---- 使い回し ---- 同じ形の物は作り直さず、視界の外へ出た物を先へ回す
-  const free = new Map(), views = new Map(); let shown = [], ptr = 0;
-  const keyOf = (o) => `${o.type}|${o.depth}|${o.length}|${Math.sign(o.angle || 0)}`, make = (o) => { const v = (o.type === 'wall' ? makeWall : o.type === 'station' ? makeStation : o.type === 'curve' ? makeCurve : makeMark)(o); v.g.traverse((m) => { m.frustumCulled = false; }); scene.add(v.g); v.g.visible = false; return v; };
+  const free = new Map(), views = new Map(); let shown = [], ptr = 0, scenery = [];
+  const keyOf = (o) => `${o.type}|${o.depth}|${o.length}|${Math.sign(o.angle || 0)}|${Math.sign(o.grade || 0)}`, make = (o) => { const v = (o.type === 'wall' ? makeWall : o.type === 'station' ? makeStation : o.type === 'curve' ? makeCurve : o.type === 'slope' ? makeSlope : makeMark)(o); v.g.traverse((m) => { m.frustumCulled = false; }); scene.add(v.g); v.g.visible = false; return v; };
   const release = (o) => { const v = views.get(o); v.g.visible = false; const k = keyOf(o); (free.get(k) || free.set(k, []).get(k)).push(v); views.delete(o); };
   function gather(from, s) {
-    const all = run.order; while (ptr < all.length && all[ptr].end < from - 45) ptr++;
+    const all = scenery; while (ptr < all.length && all[ptr].end < from - 45) ptr++;
     shown = []; for (let i = ptr; i < all.length && all[i].start < s + 330; i++) shown.push(all[i]);
     for (const o of views.keys()) if (!shown.includes(o)) release(o);
     for (const o of shown) if (!views.has(o)) { const v = free.get(keyOf(o))?.pop() || make(o); v.g.position.z = -o.start; v.g.visible = true; views.set(o, v); }
   }
-  // 走行中に作って引っかからないよう、その路線で使う形を先に全部作る
-  function prepare(route) { const R = C.routes[route], n = R.endless ? 2 : 1, seen = new Map();
-    for (const c of R.endless ? R.groups.flatMap((g) => g.items).flatMap((c) => c.type === 'curve' ? [c, { ...c, angle: -c.angle }] : [c]) : R.course) { const o = { depth: 0, ...c }, k = keyOf(o); if (seen.has(k)) continue; seen.set(k, 1); const l = free.get(k) || free.set(k, []).get(k); while (l.length + [...views.keys()].filter((x) => keyOf(x) === k).length < (o.type === 'station' ? 1 : n)) l.push(make(o)); } }
+  // 置く物の一覧。坂は入口の標識だけを置く
+  const listUp = () => { scenery = [...run.order, ...run.slopes.map((o) => ({ ...o, end: o.start + 1, length: 1 }))].sort((a, b) => a.start - b.start); };
+  // 走行中に作って引っかからないよう、そのステージで使う形を先に全部作る。前のステージの形は捨てる
+  let built = null;
+  function prepare() {
+    listUp(); if (built === run.n) return; built = run.n;
+    for (const l of free.values()) for (const v of l) { scene.remove(v.g); v.g.traverse((m) => { if (m.geometry && m.geometry !== ball) m.geometry.dispose(); }); }
+    free.clear(); for (const g of land) g.dispose(); land = [side(-1), side(1)]; for (const t of tiles) t.children.forEach((m, i) => { m.geometry = land[i]; });
+    for (const o of scenery) { const k = keyOf(o); if (!free.has(k)) free.set(k, [make(o)]); }
+  }
   const col = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, new THREE.Color(v)]));
   const C0 = col({ fog: FOG, sky: '#a8c0ee', gnd: '#5b6885', sun: '#ffe3d0' }), C1 = col({ fog: X.FOG_DAWN, sky: '#d6c8dc', gnd: '#a58c88', sun: '#ffb377' });
-  let dawn = 0, heading = 0;
+  let dawn = 0, heading = 0, dark = 1; const tint = new THREE.Color();
   scene.traverse((m) => { if (m.isMesh) m.frustumCulled = false; });
   return {
     train, sun, lamp, around, first: first1, TOP,
     get time() { return time; },
     hit(o) { o.at = time; },
-    // 雪を払うのは、小さな画面に映ってから
-    shakeOff(st) { st.people.forEach((o, k) => { if (o.hit) o.shake = time + 1.15 + (k * .37 % 1) * .7; }); },
+    // 雪だるまになった人は、すぐ雪を払って手を振る
+    shakeOff(st) { st.people.forEach((o, k) => { if (o.hit) o.shake = time + 1.7 + (k * .37 % 1) * .7; }); },
     setRun(r) {
       for (const o of [...views.keys()]) release(o);
-      run = r; ptr = 0; shown = [];
-      if (theme !== r.route) { theme = r.route; for (const t of tiles) t.children.forEach((m, i) => { m.geometry = lands[theme][i]; }); }
-      prepare(r.route);
+      run = r; look = r.R.look; ptr = 0; shown = []; tint.set(look.tint || '#ffffff');
+      wet.visible = !!look.water; const ice = look.water === 'ice'; wet.position.y = ice ? -1.3 : -2; wetMat.color.set(ice ? '#8fb2cc' : '#23405c'); wetMat.roughness = ice ? .5 : .3; wetMat.normalScale.setScalar(ice ? .25 : .6); veil.visible = !!look.aurora;
+      prepare();
     },
     // 見る中心を決め、そこから前後の線路を曲げる
     bend(s) {
       const h = heading = setBend(run, s); night.offset.x = dawnTex.offset.x = h * 520 / 480;
       sun.position.set(-22 * Math.cos(h) - 9 * Math.sin(h), 17, -9 * Math.cos(h) + 22 * Math.sin(h)); disc.position.x = -46 - 520 * h;
+      const drop = 480 * C.slope.look * gradeAt(run, s); sky.position.y = 113 - drop; around.position.y = -drop; veil.position.y = 140 - drop; disc.userData.drop = drop; // 坂では地平線が上下する
     },
+    get dark() { return dark; },
     setDawn(v) { dawn = v; },
     trees(k) { for (const im of treeMeshes) im.count = Math.round(per * k); },
     update(s, far, dt, keep = s) { // keep: ここより後ろの景色も残す
@@ -326,7 +386,7 @@ export function createWorld(scene, Q, renderer, first) {
       for (const o of shown) {
         const v = views.get(o), mid = -(o.start + o.end) / 2;
         if (o.type === 'wall') { const left = (o.end - o.front) / o.length; v.core.visible = left > .002; v.core.scale.z = Math.max(.002, left); continue; }
-        if (o.type === 'curve') continue;
+        if (o.type === 'curve' || o.type === 'slope') continue;
         if (k < 4) o.type === 'bridge' ? flat.value[k++].set(mid, o.length / 2 - 4, -7.4, 7) : flat.value[k++].set(mid, o.length / 2 + (o.type === 'station' ? 1 : .6), .36, 3);
         if (o.type === 'station') { const left = Math.min(1, (o.end - Math.max(o.start, far)) / o.length); v.pile.visible = left > .002; v.pile.scale.z = Math.max(.002, left); continue; }
         v.strip.visible = o.end > s;
@@ -336,10 +396,15 @@ export function createWorld(scene, Q, renderer, first) {
       coats.visible = arms.visible = rests.visible = men.visible = seen; if (seen) people(s, keep);
       // 朝焼け
       const e = dawn, L = (a, b) => a + (b - a) * e; uDawn.value = e;
-      scene.fog.color.lerpColors(C0.fog, C1.fog, e); scene.background.copy(scene.fog.color);
+      scene.fog.color.lerpColors(C0.fog, C1.fog, e).multiply(tint); scene.background.copy(scene.fog.color);
       hemi.color.lerpColors(C0.sky, C1.sky, e); hemi.groundColor.lerpColors(C0.gnd, C1.gnd, e); hemi.intensity = L(1.55, 1.5);
       sun.color.lerpColors(C0.sun, C1.sun, e); sun.intensity = L(2.1, 3.1); lamp.intensity = L(90, 25);
-      disc.visible = e > .55; disc.position.set(-46 - 520 * heading, -52 + 118 * Math.max(0, (e - .55) / .45), -512);
+      // 吹雪と夜。朝が来ると晴れて明るくなる
+      const n = (look.night || 0) * (1 - e * .9), fg = look.fog || 1, f = L(fg, 1 - (1 - fg) * .3); dark = 1 - .84 * n; uHaze.value = Math.min(.85, (1 - f) * 1.5);
+      hemi.intensity *= 1 - .6 * n; sun.intensity *= 1 - .8 * n; lamp.intensity *= 1 + 1.5 * n; scene.fog.color.multiplyScalar(dark); scene.background.copy(scene.fog.color); skyMat.color.copy(tint).multiplyScalar(dark); veil.material.opacity = (.8 + .2 * Math.sin(time * .4)) * Math.max(0, 1 - e * 1.4); veil.material.map.offset.x = Math.sin(time * .05) * .03;
+      if (look.water === 'sea') wetMat.normalMap.offset.set(time * .02, -run.s / 14 + time * .05); else wetMat.normalMap.offset.set(0, -run.s / 14);
+      scene.fog.near = 35 * f; scene.fog.far = 330 * f;
+      disc.visible = e > .55; disc.position.set(-46 - 520 * heading, -52 + 118 * Math.max(0, (e - .55) / .45) - (disc.userData.drop || 0), -512);
       stripMat.opacity = .62 + .3 * Math.sin(time * 6);
     },
   };

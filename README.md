@@ -1,9 +1,11 @@
 # 豪雪ラッセル（仮）
 
-雪の壁を勢いで割って進む、縦画面の3Dゲーム。いまは[企画書](docs/企画書.md)の**段階4の試作**（里の線と果ての線。雪の壁、たたむ操作、踏切、ポイント、鉄橋、カーブ、駅と雪だるま、始発、朝焼け）です。
+雪の壁を勢いで割って進む、縦画面の3Dゲーム。坂やカーブのある10ステージを、後ろから来る始発に追いつかれずに走り切ります。失敗は即ゲームオーバー。ウェブ版とAndroidアプリがあります（[企画書](docs/企画書.md)の段階5）。
 
 - 遊ぶ：https://techgymjp.github.io/russell/
-- 調整する：`js/config.js` にコース・雪の深さ・加速・たたむ猶予・カーブ・駅・始発・揺れ・雪煙・音量・画質をまとめてあります
+- Androidアプリ（動作確認用APK）：[Releases の android-latest](https://github.com/techgymjp/russell/releases/tag/android-latest)
+- 調整する：コースは `js/stages.js`、それ以外（雪の重さ・加速・坂・カーブ・駅・得点・揺れ・雪煙・音量・画質）は `js/config.js`
+- 全ステージを開いて確かめる：`?stage=10`（指定した番号まで選べるようになります）
 - 言語を指定して開く：`?lang=en` など（20言語）
 - 画質を指定して開く：`?q=high`・`?q=mid`・`?q=low`（ふだんは端末の速さに合わせて自動で選ばれます）
 
@@ -11,13 +13,24 @@
 
 | ファイル | 内容 |
 | --- | --- |
-| `js/config.js` | 調整値 |
+| `js/stages.js` | 10ステージのコースと景色 |
+| `js/config.js` | そのほかの調整値 |
 | `js/physics.js` | 走りと雪の抵抗の計算 |
 | `js/world.js` | 景色・雪の壁・踏切・ポイント・駅と人 |
 | `js/train.js` | 車両・始発・人・雪だるま |
 | `js/textures.js` | 質感・空・木（すべて計算で生成） |
-| `js/bend.js` | 線路と景色をカーブに沿って曲げる仕組み |
+| `js/bend.js` | 線路と景色をカーブと坂に沿って曲げる仕組み |
 | `js/fx.js` | 雪煙・雪のかたまり・火花 |
-| `js/audio.js` | 音（すべて計算で生成） |
+| `js/audio.js`・`js/music.js` | 音とBGM（すべて計算で生成） |
 | `js/i18n.js` | 20言語の文言 |
 | `js/main.js` | 進行・入力・カメラ |
+| `js/native.js` | アプリのときだけの処理（戻るボタン・共有） |
+| `sw.js`・`manifest.webmanifest` | オフラインで遊ぶ・ホーム画面に置くための設定 |
+| `android/`・`scripts/build-web.js` | Androidアプリ |
+| `docs/store/` | Google Play に載せる文章と画像 |
+
+## Androidアプリ
+
+`main` に push すると GitHub Actions（`.github/workflows/android.yml`）がAPKを作り、Releases の `android-latest` に載せます。Google Play 用のAABは、次の Secrets を登録すると一緒に作られます。鍵とパスワードはリポジトリに入れないでください。
+
+`ANDROID_KEYSTORE_BASE64`・`ANDROID_KEYSTORE_PASSWORD`・`ANDROID_KEY_ALIAS`・`ANDROID_KEY_PASSWORD`
