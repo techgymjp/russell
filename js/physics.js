@@ -17,7 +17,12 @@ function add(r, c) {
   r.at = start + c.length;
   // front: まだ残っている雪の手前の端（途中で止まると、掘った分だけ奥へ進む）
   const o = { i, type: c.type, start, end: r.at, front: start, depth: c.depth || 0, length: c.length, from: start - c.gap, done: false };
-  r.order.push(o); (c.type === 'wall' ? r.walls : c.type === 'station' ? r.stations : r.marks).push(o);
+  r.order.push(o); (c.type === 'wall' ? r.walls : c.type === 'station' ? r.stations : c.type === 'curve' ? r.curves : r.marks).push(o);
+  if (c.type === 'curve') { // base: 入る前の向き  turn: 曲がる角度（ラジアン、＋が右）
+    o.base = r.heading; o.limit = c.limit; o.turn = c.angle * Math.PI / 180;
+    if (r.R.endless) o.turn = Math.abs(o.turn) * (Math.abs(r.heading) > .01 ? -Math.sign(r.heading) : Math.random() < .5 ? -1 : 1); // 曲がったら次は戻る
+    o.angle = Math.round(o.turn * 180 / Math.PI); r.heading += o.turn;
+  }
   if (c.type === 'station') {
     o.n = r.stations.length - 1; o.hits = 0; o.people = [];
     for (let k = 0; k < c.people; k++) { // s:場所 x:線路からの距離（左右交互） hit:雪だるまになったか
@@ -25,6 +30,17 @@ function add(r, c) {
       o.people.push({ s: start + 5 + (c.length - 10) * (k + 0.3 + j * 0.4) / c.people, x: (k % 2 ? 1 : -1) * (5 + j * 2.2), hit: false, passed: false });
     }
   }
+}
+// 線路の向き（ラジアン、＋が右）。カーブは入口と出口の4分の1ずつで、なめらかに曲がり始め・曲がり終える
+export function headingAt(r, s) {
+  let h = 0;
+  for (let k = Math.max(0, r.curveAt - 3); k < r.curves.length; k++) {
+    const c = r.curves[k]; if (s <= c.start) return k ? c.base : 0;
+    h = c.base + c.turn; if (s >= c.end) continue;
+    const u = (s - c.start) / c.length, e = .25, f = u < e ? u * u / (2 * e) : u > 1 - e ? 1 - e - (1 - u) * (1 - u) / (2 * e) : u - e / 2;
+    return c.base + c.turn * f / (1 - e);
+  }
+  return h;
 }
 // 果ての線：いつも700m先まで作っておく。同じ組は続けて出さない
 function extend(r) {
@@ -40,6 +56,7 @@ function blank(C, R) {
     tons: 0, left: 0, score: 0, combo: 1, perfect: 0, passed: 0,   // 飛ばした雪、残雪、得点、倍率
     fold: 0, wasHeld: false, pressS: -1e9, pressV: 1, pressT: 9, late: null,
     stationAt: 0, snowmen: 0, time: 0, chase: -R.train.start, gap: R.train.start,
+    curves: [], curveAt: 0, heading: 0, tilt: 0, danger: false, squeal: 0, derailed: 0, // カーブ：傾き(0〜1)、警告中、きしみ、脱線した向き
     walls: [], marks: [], stations: [], order: [], at: 0, goal: Infinity, inWall: null, state: 'run', timer: 0, backTo: 0,
   };
 }
@@ -87,6 +104,30 @@ export function step(r, C, input, dt, on) {
   if (input.go) r.v += Math.max(0, C.run.accel * (1 - C.run.accelFade * r.v / vmax)) * dt;
   else r.v = Math.max(0, r.v - C.run.coastDrag * dt);
   r.v = Math.min(r.v, vmax);
+
+  // カーブ：守る速さを超えた分だけ傾きがたまる
+  const cv = r.curves[r.curveAt], K = C.curve;
+  r.squeal = 0;
+  if (cv && r.s >= cv.end) {
+    cv.done = true; r.curveAt++;
+    const good = !cv.scared && cv.top >= cv.limit * .85; // 警告なしで、速さも保って抜けた
+    if (good) r.combo = Math.min(F.maxCombo, r.combo + 1);
+    on.curve(cv, good);
+  }
+  let rate = -K.recover;
+  if (cv && !cv.done && r.s >= cv.start) {
+    const u = (r.s - cv.start) / cv.length, bite = Math.min(1, u / .25, (1 - u) / .25), kmh = r.v * KMH;
+    cv.top = Math.max(cv.top || 0, kmh);
+    if (kmh > cv.limit) {
+      rate = (kmh / cv.limit - 1) * K.tilt * bite * (input.go ? 1 : K.hold); r.squeal = Math.min(1, bite * (kmh / cv.limit - 1) * 5);
+      if (!input.go) r.v -= K.scrape * bite * dt;
+    }
+  }
+  r.tilt = Math.max(0, r.tilt + rate * dt);
+  const danger = rate > 0 && r.tilt + rate * K.warn >= 1;
+  if (danger && !r.danger) { cv.scared = true; on.danger(cv); }
+  r.danger = danger;
+  if (r.tilt >= 1) { r.derailed = -Math.sign(cv.turn); r.state = 'over'; r.inWall = null; on.derail(cv); return; }
 
   const next = r.walls[r.broken];
   if (next && !r.inWall && r.v > 0 && r.s + r.v * dt >= next.front) {

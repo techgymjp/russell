@@ -155,6 +155,30 @@ const T4 = {
   sw: ["Reli ya Kijiji", "Reli Isiyo na Mwisho", "Daraja", "Umbali", "Kwenye madaraja ni vilevile: baki umekunja hadi uvuke.", "Kwenye Reli ya Kijiji, fika mwisho kabla ya treni ya kwanza. Reli Isiyo na Mwisho haiishi: utakimbia umbali gani wakati treni ya kwanza inazidi kuongeza kasi?", "Nimekimbia km {k} kwenye Reli Isiyo na Mwisho katika Treni ya Kusafisha Theluji na kupata alama {p}! Watu {m} wamegeuka watu wa theluji"],
   ta: ["கிராமத் தடம்", "முடிவில்லாத் தடம்", "பாலம்", "தூரம்", "பாலத்திலும் அப்படியே: முழுவதும் கடக்கும் வரை மடக்கியே வையுங்கள்.", "கிராமத் தடத்தில் முதல் ரயிலுக்கு முன் இறுதியை அடையுங்கள். முடிவில்லாத் தடத்துக்கு முடிவே இல்லை: வேகம் கூடிக்கொண்டே வரும் முதல் ரயிலிடமிருந்து எவ்வளவு தூரம் தப்புவீர்கள்?", "\"பனி அகற்றும் ரயில்\" முடிவில்லாத் தடத்தில் {k} கிமீ ஓடி {p} மதிப்பெண்! {m} பேரைப் பனிமனிதர்களாக்கினேன்"],
 };
+// カーブの文言
+const KEYS5 = ["curve", "tooFast", "derailT", "h11"];
+const T5 = {
+  ja: ["カーブ", "速すぎる！", "脱線！", "カーブの手前では、標識の速さまで落とします。速すぎると傾き、そのままだと脱線して終わり。加速を離せば踏みとどまれます。"],
+  en: ["Curve", "Too fast!", "Derailed!", "Slow down to the posted speed before a curve. Too fast and the train tips; keep going and it derails. Let go of the accelerator to save it."],
+  es: ["Curva", "¡Muy rápido!", "¡Descarrilado!", "Antes de una curva, baja a la velocidad de la señal. Si vas muy rápido, el tren se inclina y acaba descarrilando. Suelta el acelerador para salvarlo."],
+  pt: ["Curva", "Rápido demais!", "Descarrilou!", "Antes da curva, reduza até a velocidade da placa. Rápido demais, o trem se inclina e acaba descarrilando. Solte o acelerador para salvá-lo."],
+  de: ["Kurve", "Zu schnell!", "Entgleist!", "Vor Kurven auf das angezeigte Tempo abbremsen. Zu schnell, und der Zug kippt und entgleist schließlich. Gas loslassen rettet ihn."],
+  fr: ["Virage", "Trop vite !", "Déraillement !", "Avant un virage, ralentissez à la vitesse indiquée. Trop vite, le train penche puis déraille. Relâchez l’accélérateur pour le rattraper."],
+  it: ["Curva", "Troppo veloce!", "Deragliato!", "Prima di una curva rallenta fino alla velocità indicata. Troppo veloce, il treno si inclina e poi deraglia. Rilascia l’acceleratore per salvarlo."],
+  ko: ["커브", "너무 빨라!", "탈선!", "커브 앞에서는 표지판 속도까지 줄이세요. 너무 빠르면 기울고, 그대로 가면 탈선해 끝납니다. 가속에서 손을 떼면 버틸 수 있습니다."],
+  'zh-TW': ["彎道", "太快了！", "出軌！", "進彎前要減到標誌上的速度。太快會傾斜，繼續下去就會出軌結束。放開加速就能穩住。"],
+  id: ["Tikungan", "Terlalu cepat!", "Anjlok!", "Sebelum tikungan, turunkan kecepatan sesuai rambu. Terlalu cepat, kereta miring lalu anjlok. Lepaskan gas untuk menyelamatkannya."],
+  ru: ["Поворот", "Слишком быстро!", "Сошёл с рельсов!", "Перед поворотом сбросьте скорость до указанной на знаке. Если ехать слишком быстро, поезд накренится и сойдёт с рельсов. Отпустите газ, чтобы удержать его."],
+  vi: ["Khúc cua", "Nhanh quá!", "Trật bánh!", "Trước khúc cua, giảm xuống tốc độ trên biển báo. Nhanh quá tàu sẽ nghiêng rồi trật bánh. Thả nút tăng tốc để giữ tàu lại."],
+  tr: ["Viraj", "Çok hızlı!", "Raydan çıktı!", "Virajdan önce tabeladaki hıza düş. Çok hızlıysan tren yan yatar ve sonunda raydan çıkar. Kurtarmak için gazı bırak."],
+  th: ["ทางโค้ง", "เร็วเกินไป!", "ตกราง!", "ก่อนถึงโค้ง ให้ลดความเร็วตามป้าย ถ้าเร็วเกินไปรถจะเอียง และถ้ายังฝืนต่อจะตกราง ปล่อยปุ่มเร่งเพื่อประคองรถไว้"],
+  ar: ["منعطف", "أسرع من اللازم!", "خرج عن القضبان!", "قبل المنعطف خفّف إلى السرعة المكتوبة على اللوحة. إن أسرعت أكثر من اللازم يميل القطار ثم يخرج عن القضبان. ارفع إصبعك عن التسارع لإنقاذه."],
+  hi: ["मोड़", "बहुत तेज़!", "पटरी से उतरी!", "मोड़ से पहले बोर्ड पर लिखी रफ़्तार तक धीमे हों। बहुत तेज़ होने पर ट्रेन झुकती है और फिर पटरी से उतर जाती है। बचाने के लिए गति बटन छोड़ें।"],
+  bn: ["বাঁক", "খুব জোরে!", "লাইনচ্যুত!", "বাঁকের আগে সাইনে লেখা গতিতে নামুন। বেশি জোরে গেলে ট্রেন হেলে পড়ে, শেষে লাইনচ্যুত হয়। বাঁচাতে গতির বোতাম ছেড়ে দিন।"],
+  ur: ["موڑ", "بہت تیز!", "پٹری سے اتر گئی!", "موڑ سے پہلے بورڈ پر لکھی رفتار تک آہستہ ہوں۔ بہت تیز ہوں تو ٹرین جھکتی ہے اور پھر پٹری سے اتر جاتی ہے۔ بچانے کے لیے رفتار کا بٹن چھوڑ دیں۔"],
+  sw: ["Kona", "Kasi mno!", "Imeacha reli!", "Kabla ya kona, punguza hadi kasi iliyo kwenye alama. Ukienda kasi mno treni huinama, kisha huacha reli. Achia kitufe cha kasi ili kuiokoa."],
+  ta: ["வளைவு", "மிக வேகம்!", "தடம் புரண்டது!", "வளைவுக்கு முன் பலகையில் உள்ள வேகத்துக்குக் குறையுங்கள். மிக வேகமானால் ரயில் சாய்ந்து, பின் தடம் புரளும். காப்பாற்ற வேகப் பொத்தானை விடுங்கள்."],
+};
 export const LANGS = { ja: '日本語', en: 'English', es: 'Español', pt: 'Português', de: 'Deutsch', fr: 'Français', it: 'Italiano', ko: '한국어',
   'zh-TW': '繁體中文', id: 'Bahasa Indonesia', ru: 'Русский', vi: 'Tiếng Việt', tr: 'Türkçe', th: 'ไทย', ar: 'العربية', hi: 'हिन्दी', bn: 'বাংলা', ur: 'اردو', sw: 'Kiswahili', ta: 'தமிழ்' };
 
@@ -174,7 +198,7 @@ function detect() {
 export let lang = detect();
 export function t(key, vars = {}) {
   let text; // 新しい段階の文言を優先する
-  for (const [names, table] of [[KEYS4, T4], [KEYS3, T3], [KEYS2, T2], [KEYS, T]]) { const i = names.indexOf(key); if (i >= 0) { text = table[lang][i]; break; } }
+  for (const [names, table] of [[KEYS5, T5], [KEYS4, T4], [KEYS3, T3], [KEYS2, T2], [KEYS, T]]) { const i = names.indexOf(key); if (i >= 0) { text = table[lang][i]; break; } }
   return text.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
 }
 export function apply() {
@@ -185,4 +209,4 @@ export function apply() {
   for (const e of document.querySelectorAll('[data-a]')) e.setAttribute('aria-label', t(e.dataset.a));
 }
 export function setLang(l) { lang = l; store.set(l); apply(); }
-export const check = () => Object.entries(T).filter(([k, v]) => v.length !== KEYS.length || T2[k]?.length !== KEYS2.length || T3[k]?.length !== KEYS3.length || T4[k]?.length !== KEYS4.length).map(([k]) => k);
+export const check = () => Object.entries(T).filter(([k, v]) => v.length !== KEYS.length || T2[k]?.length !== KEYS2.length || T3[k]?.length !== KEYS3.length || T4[k]?.length !== KEYS4.length || T5[k]?.length !== KEYS5.length).map(([k]) => k);

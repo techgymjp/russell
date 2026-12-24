@@ -1,6 +1,7 @@
 // 雪煙・雪のかたまり・火花・降る雪
 import * as THREE from '../vendor/three.module.min.js';
 import { CONFIG as C } from './config.js';
+import { BEND, BEND_GLSL } from './bend.js';
 import { puffs, noise } from './textures.js';
 const R = (a, b) => a + Math.random() * (b - a);
 
@@ -11,10 +12,10 @@ export function createFx(scene, Q) {
   const geo = new THREE.BufferGeometry();
   const A = (n, a, k) => { const b = new THREE.BufferAttribute(a, k); b.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, b); return b; };
   const bufs = [A('position', start, 3), A('vel', vel, 3), A('info', info, 4), A('kind', kind, 1)]; // info: 生まれた時刻, 寿命, 大きさ, 重さ  kind: 0=煙 1=粒 2=火花
-  const U = { uTime: { value: 0 }, uScale: { value: 500 }, uMap: { value: puffs() }, uS: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) } };
+  const U = { ...BEND, uTime: { value: 0 }, uScale: { value: 500 }, uMap: { value: puffs() }, uS: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) } };
   const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
     uniforms: U, transparent: true, depthWrite: false,
-    vertexShader: `
+    vertexShader: BEND_GLSL + `
       attribute vec3 vel; attribute vec4 info; attribute float kind; uniform float uTime, uScale, uS;
       varying float vA, vK, vSeed, vWarm;
       void main(){
@@ -24,7 +25,7 @@ export function createFx(scene, Q) {
         vec3 p = position + vel * (1. - exp(-drag * t)) / drag; p.y -= .5 * info.w * t * t;
         if (kind < .5) p.xz += vec2(sin(t * 2. + vSeed * 30.), cos(t * 1.6 + vSeed * 20.)) * .3 * t;
         p.y = max(.3, p.y);
-        vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
+        vec4 mv = viewMatrix * bend(modelMatrix * vec4(p, 1.)); gl_Position = projectionMatrix * mv;
         float grow = kind < .5 ? 1. + 2.6 * k : 1.;
         gl_PointSize = min(info.z * grow * uScale / max(.5, -mv.z), uScale * .4);
         if (kind > .5) gl_PointSize = max(gl_PointSize, 1.6);

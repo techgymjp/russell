@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { CONFIG as C } from './config.js';
 import * as X from './textures.js';
+import { setBend } from './bend.js';
 import { buildTrain, buildFirstTrain, metal, PERSON, merge, box, cyl } from './train.js';
 const { rnd, noise, fbm, FOG } = X;
 
@@ -49,6 +50,7 @@ export function createWorld(scene, Q, renderer, first) {
   };
   const disc = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), new THREE.MeshBasicMaterial({ map: X.sunGlow(), transparent: true, blending: THREE.AdditiveBlending, fog: false, depthWrite: false, toneMapped: false }));
   disc.renderOrder = -1; disc.visible = false; follow.add(disc);
+  for (const m of [night, dawnTex]) m.wrapS = THREE.MirroredRepeatWrapping; // カーブで向きが変わると、遠くの山が横へ流れる
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(480, 400), skyMat);
   sky.position.set(0, 113, -520); sky.renderOrder = -2; follow.add(sky);
   const around = new THREE.Group(); follow.add(around); // 後ろや横を映すときだけ使う、まわりの空
@@ -92,11 +94,11 @@ export function createWorld(scene, Q, renderer, first) {
   for (let i = 0; i < 4; i++) { const t = new THREE.Group(); for (const g of lands.sato) { const m = new THREE.Mesh(g, groundMat); m.receiveShadow = true; m.frustumCulled = false; t.add(m); } scene.add(t); tiles.push(t); }
 
   // ---- 線路 ----
-  const LEN = 420, scrolls = [], plane = (w, l, mat, y, z, parent) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat); m.rotation.x = -Math.PI / 2; m.position.set(0, y, z); m.receiveShadow = true; parent.add(m); return m; };
+  const LEN = 420, scrolls = [], plane = (w, l, mat, y, z, parent) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l, 1, Math.round(l / 4)), mat); m.frustumCulled = false; m.rotation.x = -Math.PI / 2; m.position.set(0, y, z); m.receiveShadow = true; parent.add(m); return m; };
   const bed = X.trackBed(); bed.repeat.set(1, 200 / 2.4); scrolls.push([bed, 2.4, () => -180]);
   plane(HALF * 2, 200, new THREE.MeshLambertMaterial({ map: bed }), -.22, 80, follow);
   const steel = new THREE.MeshStandardMaterial({ color: '#aab4c4', metalness: .8, roughness: .35 });
-  for (const x of [-.62, .62]) { const m = new THREE.Mesh(new THREE.BoxGeometry(.09, .2, 200), steel); m.position.set(x, -.12, 80); follow.add(m); }
+  for (const x of [-.62, .62]) { const m = new THREE.Mesh(new THREE.BoxGeometry(.09, .2, 200, 1, 1, 50), steel); m.frustumCulled = false; m.position.set(x, -.12, 80); follow.add(m); }
   const cover = new THREE.Group(); scene.add(cover);
   const coverMat = snowMat('#c3d0e8', .9, HALF * 2 / 3.5, 330 / 3.5); scrolls.push([coverMat.normalMap, 3.5, () => 1.2]);
   plane(HALF * 2, 330, coverMat, C.snow.trackDepth, -165, cover);
@@ -113,7 +115,7 @@ export function createWorld(scene, Q, renderer, first) {
     };
   };
   const treeTex = X.trees(), per = Math.round(Q.trees / 3), tgap = 300 / per;
-  const nearMark = (z, r) => run.order.some((m) => m.type !== 'wall' && z > m.start - r && z < m.end + r);
+  const nearMark = (z, r) => run.order.some((m) => m.type !== 'wall' && m.type !== 'curve' && z > m.start - r && z < m.end + r);
   const treeMeshes = [], props = [0, 1, 2].map((k) => {
     const g = new THREE.PlaneGeometry(4.6, 9.2); g.translate(0, 4.4, 0);
     for (let i = 0; i < 4; i++) g.attributes.uv.setX(i, (k + g.attributes.uv.getX(i)) / 3);
@@ -216,6 +218,17 @@ export function createWorld(scene, Q, renderer, first) {
     return { g, reds, strip };
   };
 
+  // ---- カーブ ---- 外側に、曲がる向きを示す矢印の板を並べる
+  const makeCurve = (o) => {
+    const g = new THREE.Group(), parts = [], d = Math.sign(o.angle), x = -d * 5;
+    for (let z = 6; z < o.length - 4; z += 11) {
+      parts.push(cyl(.07, 3, '#30343c', x, 1.5, -z), box(1.7, 1.15, .08, '#f3f5f8', x, 2.9, -z), box(1.7, .1, .16, '#eaf0fb', x, 3.52, -z));
+      for (const k of [-.42, .22]) for (const y of [-1, 1]) parts.push(box(.62, .2, .05, '#d8281c', x + d * (k + .1), 2.9 + y * .2, -z + .06, 0, 0, -d * y * .75));
+    }
+    const m = new THREE.Mesh(merge(parts), lam); m.castShadow = true; g.add(m);
+    return { g };
+  };
+
   const train = buildTrain(steelMat); scene.add(train);
   const first1 = buildFirstTrain(steelMat); first1.visible = false; scene.add(first1);
 
@@ -267,7 +280,7 @@ export function createWorld(scene, Q, renderer, first) {
   }
   // ---- 使い回し ---- 同じ形の物は作り直さず、視界の外へ出た物を先へ回す
   const free = new Map(), views = new Map(); let shown = [], ptr = 0;
-  const keyOf = (o) => `${o.type}|${o.depth}|${o.length}`, make = (o) => { const v = (o.type === 'wall' ? makeWall : o.type === 'station' ? makeStation : makeMark)(o); scene.add(v.g); v.g.visible = false; return v; };
+  const keyOf = (o) => `${o.type}|${o.depth}|${o.length}|${Math.sign(o.angle || 0)}`, make = (o) => { const v = (o.type === 'wall' ? makeWall : o.type === 'station' ? makeStation : o.type === 'curve' ? makeCurve : makeMark)(o); v.g.traverse((m) => { m.frustumCulled = false; }); scene.add(v.g); v.g.visible = false; return v; };
   const release = (o) => { const v = views.get(o); v.g.visible = false; const k = keyOf(o); (free.get(k) || free.set(k, []).get(k)).push(v); views.delete(o); };
   function gather(from, s) {
     const all = run.order; while (ptr < all.length && all[ptr].end < from - 45) ptr++;
@@ -277,10 +290,11 @@ export function createWorld(scene, Q, renderer, first) {
   }
   // 走行中に作って引っかからないよう、その路線で使う形を先に全部作る
   function prepare(route) { const R = C.routes[route], n = R.endless ? 2 : 1, seen = new Map();
-    for (const c of R.endless ? R.groups.flatMap((g) => g.items) : R.course) { const o = { depth: 0, ...c }, k = keyOf(o); if (seen.has(k)) continue; seen.set(k, 1); const l = free.get(k) || free.set(k, []).get(k); while (l.length + [...views.keys()].filter((x) => keyOf(x) === k).length < (o.type === 'station' ? 1 : n)) l.push(make(o)); } }
+    for (const c of R.endless ? R.groups.flatMap((g) => g.items).flatMap((c) => c.type === 'curve' ? [c, { ...c, angle: -c.angle }] : [c]) : R.course) { const o = { depth: 0, ...c }, k = keyOf(o); if (seen.has(k)) continue; seen.set(k, 1); const l = free.get(k) || free.set(k, []).get(k); while (l.length + [...views.keys()].filter((x) => keyOf(x) === k).length < (o.type === 'station' ? 1 : n)) l.push(make(o)); } }
   const col = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, new THREE.Color(v)]));
   const C0 = col({ fog: FOG, sky: '#a8c0ee', gnd: '#5b6885', sun: '#ffe3d0' }), C1 = col({ fog: X.FOG_DAWN, sky: '#d6c8dc', gnd: '#a58c88', sun: '#ffb377' });
-  let dawn = 0;
+  let dawn = 0, heading = 0;
+  scene.traverse((m) => { if (m.isMesh) m.frustumCulled = false; });
   return {
     train, sun, lamp, around, first: first1, TOP,
     get time() { return time; },
@@ -292,6 +306,11 @@ export function createWorld(scene, Q, renderer, first) {
       run = r; ptr = 0; shown = [];
       if (theme !== r.route) { theme = r.route; for (const t of tiles) t.children.forEach((m, i) => { m.geometry = lands[theme][i]; }); }
       prepare(r.route);
+    },
+    // 見る中心を決め、そこから前後の線路を曲げる
+    bend(s) {
+      const h = heading = setBend(run, s); night.offset.x = dawnTex.offset.x = h * 520 / 480;
+      sun.position.set(-22 * Math.cos(h) - 9 * Math.sin(h), 17, -9 * Math.cos(h) + 22 * Math.sin(h)); disc.position.x = -46 - 520 * h;
     },
     setDawn(v) { dawn = v; },
     trees(k) { for (const im of treeMeshes) im.count = Math.round(per * k); },
@@ -307,6 +326,7 @@ export function createWorld(scene, Q, renderer, first) {
       for (const o of shown) {
         const v = views.get(o), mid = -(o.start + o.end) / 2;
         if (o.type === 'wall') { const left = (o.end - o.front) / o.length; v.core.visible = left > .002; v.core.scale.z = Math.max(.002, left); continue; }
+        if (o.type === 'curve') continue;
         if (k < 4) o.type === 'bridge' ? flat.value[k++].set(mid, o.length / 2 - 4, -7.4, 7) : flat.value[k++].set(mid, o.length / 2 + (o.type === 'station' ? 1 : .6), .36, 3);
         if (o.type === 'station') { const left = Math.min(1, (o.end - Math.max(o.start, far)) / o.length); v.pile.visible = left > .002; v.pile.scale.z = Math.max(.002, left); continue; }
         v.strip.visible = o.end > s;
@@ -319,7 +339,7 @@ export function createWorld(scene, Q, renderer, first) {
       scene.fog.color.lerpColors(C0.fog, C1.fog, e); scene.background.copy(scene.fog.color);
       hemi.color.lerpColors(C0.sky, C1.sky, e); hemi.groundColor.lerpColors(C0.gnd, C1.gnd, e); hemi.intensity = L(1.55, 1.5);
       sun.color.lerpColors(C0.sun, C1.sun, e); sun.intensity = L(2.1, 3.1); lamp.intensity = L(90, 25);
-      disc.visible = e > .55; disc.position.set(-46, -52 + 118 * Math.max(0, (e - .55) / .45), -512);
+      disc.visible = e > .55; disc.position.set(-46 - 520 * heading, -52 + 118 * Math.max(0, (e - .55) / .45), -512);
       stripMat.opacity = .62 + .3 * Math.sin(time * 6);
     },
   };
