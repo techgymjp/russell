@@ -11,7 +11,7 @@ const UNITS = {
   production: {
     banner: 'ca-app-pub-6411535997477460/6563468837',
     interstitial: 'ca-app-pub-6411535997477460/2129399809',
-    rewarded: '',
+    rewarded: 'ca-app-pub-6411535997477460/3766924264',
   },
 };
 const RETRY_MS = 20000; // 読み込みに失敗したら少し待って再挑戦する

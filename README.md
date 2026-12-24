@@ -48,7 +48,7 @@ techgymjp/jet-fighter と同じ構成です（Capacitor 8、パッケージ名 `
 | 全画面 | 遊び始める、もう一度、次のステージへ、一時停止からの再開、タイトルに戻る、のたび |
 | 動画（見るかどうかは選べる） | 失敗したとき、見ると少し手前から続けられる（1回の挑戦で3回まで） |
 
-回数と間隔は `js/config.js` の `ads` で変えられます。本番の広告を出すには、アプリIDを `android/app/src/main/res/values/strings.xml` の `admob_app_id` に、広告ユニットID3つを `js/ads.js` の `production` に入れます。入っていない種類は出ません。本番の広告は自分でタップしないでください。
+回数と間隔は `js/config.js` の `ads` で変えられます。本番のIDは `js/ads.js` の `production` と `android/app/src/main/res/values/strings.xml` の `admob_app_id` に入っています。確認用APKはテスト広告、Google Play 用のAABだけが本番の広告です。本番の広告は自分でタップしないでください。
 
 ### Google Play 用のAAB
 
