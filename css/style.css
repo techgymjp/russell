@@ -4,7 +4,7 @@ html,body{height:100%;overflow:hidden;background:#0a1330;overscroll-behavior:non
 body{font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Noto Sans",sans-serif;color:#fff;
   user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
 /* 広い画面でも縦長のまま中央に置く */
-#app{position:fixed;inset:0;margin:auto;max-width:calc(100dvh*.62);overflow:hidden;background:#5872a6}
+#app{position:fixed;inset:0;margin:auto;max-width:calc(100dvh*.62);overflow:hidden;background:#8496b4}
 canvas{display:block;width:100%;height:100%}
 #white{position:absolute;inset:0;background:#f2f7ff;opacity:0;pointer-events:none;will-change:opacity}
 button,select{font:inherit;color:inherit;border:0;touch-action:manipulation;cursor:pointer}
@@ -16,18 +16,32 @@ button,select{font:inherit;color:inherit;border:0;touch-action:manipulation;curs
 #next i{display:block;height:6px;margin-top:6px;border-radius:3px;background:#14224f80;overflow:hidden}
 #next u{display:block;height:100%;background:#ffd35a;transform-origin:0 0}
 [dir=rtl] #next u{transform-origin:100% 0}
-#speed{position:absolute;right:18px;bottom:calc(env(safe-area-inset-bottom) + 30px);text-align:right;line-height:1}
-#speed b{font-size:76px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+#speed{position:absolute;right:20px;bottom:calc(env(safe-area-inset-bottom) + 172px);text-align:right;line-height:1}
+#speed b{font-size:62px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
 #speed small{display:block;font-size:16px;font-weight:600;margin-top:4px}
 #speed.drop b{color:#ffd35a}
-#pop{position:absolute;top:19%;left:0;right:0;text-align:center;font-size:clamp(38px,13vw,64px);font-weight:900;opacity:0}
-#pop.go{animation:pop .85s cubic-bezier(.1,.9,.3,1)}
+#points{position:absolute;top:calc(env(safe-area-inset-top) + 74px);left:0;right:0;text-align:center;line-height:1}
+#points b{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums}
+#points em{display:inline-block;font-style:normal;font-size:22px;font-weight:900;margin-left:10px;color:#ffd35a}
+#points em.up{animation:up .5s ease-out}@keyframes up{0%{transform:scale(2.6)}100%{transform:none}}
+#pop{position:absolute;top:21%;left:8px;right:8px;text-align:center;opacity:0;line-height:1.15;text-shadow:0 2px 0 #0008,0 3px 16px #000a}
+#pop b{display:block;font-size:clamp(34px,11.5vw,56px);font-weight:900}#pop small{display:block;font-size:20px;font-weight:700;margin-top:4px}
+#pop.good b{color:#ffd35a}#pop.bad b{color:#ff7a5c}
+#pop.go{animation:pop .95s cubic-bezier(.1,.9,.3,1)}#pop.bad.go{animation-duration:1.9s}
+/* たたんだ位置：黄=ちょうどよい帯、赤=踏切・ポイント、白い線=自分が押した所 */
+#timing{position:absolute;top:calc(21% + 96px);left:50%;width:220px;height:14px;margin-left:-110px;border-radius:7px;background:#14224fb0;opacity:0;transition:opacity .25s}
+#timing.on{opacity:1}#timing i{position:absolute;top:0;bottom:0}#timing .ok{left:40%;width:36%;background:#ffc21a}#timing .ng{left:76%;right:0;background:#e4382c;border-radius:0 7px 7px 0}
+#timing u{position:absolute;top:-7px;bottom:-7px;width:5px;margin-left:-2px;border-radius:3px;background:#fff;box-shadow:0 0 0 2px #14224f}
 @keyframes pop{0%{opacity:0;transform:scale(2)}16%{opacity:1;transform:scale(1)}65%{opacity:1}100%{opacity:0;transform:scale(1.04)}}
 
-#accel{position:absolute;left:calc(env(safe-area-inset-left) + 16px);bottom:calc(env(safe-area-inset-bottom) + 22px);width:132px;height:132px;border-radius:50%;
+.pedal{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 22px);width:126px;height:126px;border-radius:50%;
   background:#c5281f;border:5px solid #fff;font-size:19px;font-weight:800;touch-action:none;box-shadow:0 8px 0 #7d1512;padding:4px}
+#accel{left:calc(env(safe-area-inset-left) + 16px)}
+#fold{right:calc(env(safe-area-inset-right) + 16px);background:#28406f;box-shadow:0 8px 0 #142244}
+#fold.now{background:#ffc21a;color:#1c1e22;box-shadow:0 8px 0 #9a7208}
+#fold.on{transform:translateY(7px);box-shadow:0 1px 0 #142244;background:#3f62a6;color:#fff}
 #accel.on{transform:translateY(7px);box-shadow:0 1px 0 #7d1512;background:#e4382c}
-#accel span{pointer-events:none}
+.pedal span{pointer-events:none}
 .icon{position:absolute;top:calc(env(safe-area-inset-top) + 14px);right:14px;width:46px;height:46px;border-radius:50%;background:#14224f80;padding:10px}
 .icon path:not(:first-child){fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .icon .off,.icon[aria-pressed=true] .on{display:none}.icon[aria-pressed=true] .off{display:inline}
@@ -55,8 +69,9 @@ li{padding:12px 0;border-bottom:1px solid #ffffff33}
 @media not all and (hover:hover) and (pointer:fine){.pc{display:none}}
 dl{width:100%;max-width:320px;margin-bottom:12px}
 dl div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid #ffffff33}
+dl .big dd{font-size:46px;color:#ffd35a}
 dt{font-size:16px}dd{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
-@media(max-height:560px){#speed b{font-size:52px}#accel{width:100px;height:100px}h1{font-size:40px}}
+@media(max-height:560px){#speed b{font-size:52px}.pedal{width:100px;height:100px}#speed{bottom:140px}h1{font-size:40px}}
 html:lang(ru) h1{font-size:clamp(28px,9.6vw,44px)}
 .page{justify-content:safe center}
 @media(max-height:680px){.page{padding-top:calc(env(safe-area-inset-top) + 16px);gap:10px}h2{font-size:26px;margin:0}ul{font-size:16px;line-height:1.45;margin-bottom:4px}li{padding:8px 0}}

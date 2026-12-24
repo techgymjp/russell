@@ -15,11 +15,14 @@
   <div id="white"></div>
 
   <div id="hud" hidden>
-    <div id="next"><span data-t="next"></span> <b id="n-depth" dir="ltr"></b><i><u id="n-bar"></u></i></div>
+    <div id="next"><span id="n-name"></span> <b id="n-depth" dir="ltr"></b><i><u id="n-bar"></u></i></div>
     <div id="speed" dir="ltr"><b id="kmh">0</b><small>km/h</small></div>
-    <div id="pop"></div>
+    <div id="points" dir="ltr"><b id="score">0</b><em id="combo">×1</em></div>
+    <div id="pop"><b id="pop-main"></b><small id="pop-sub"></small></div>
+    <div id="timing" dir="ltr"><i class="ok"></i><i class="ng"></i><u></u></div>
   </div>
-  <button id="accel" hidden><span data-t="accel"></span></button>
+  <button id="accel" class="pedal" hidden><span data-t="accel"></span></button>
+  <button id="fold" class="pedal" hidden><span data-t="fold"></span></button>
   <button id="mute" class="icon" data-a="sound" aria-pressed="false" hidden>
     <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="on" d="M16 9q2 3 0 6M18.5 6.500q4 5.500 0 11" /><path class="off" d="m16 9 5 6m0-6-5 6"/></svg>
   </button>
@@ -35,16 +38,17 @@
 
   <section id="howto" class="screen page" hidden>
     <h2 data-t="how"></h2>
-    <ul><li data-t="h1"></li><li data-t="h2"></li><li data-t="h3"></li><li data-t="h4"></li><li class="pc" data-t="pc"></li></ul>
+    <ul><li data-t="h1"></li><li data-t="h2"></li><li data-t="h3"></li><li data-t="h4"></li><li data-t="h5"></li><li data-t="h6"></li><li class="pc" data-t="pc"></li></ul>
     <button id="close" class="main" data-t="close"></button>
   </section>
 
   <section id="result" class="screen page" hidden>
     <h2 data-t="clear"></h2>
     <dl>
+      <div class="big"><dt data-t="score"></dt><dd id="r-score"></dd></div>
       <div><dt data-t="snow"></dt><dd id="r-snow"></dd></div>
-      <div><dt data-t="walls"></dt><dd id="r-walls"></dd></div>
-      <div><dt data-t="top"></dt><dd id="r-top"></dd></div>
+      <div><dt data-t="left"></dt><dd id="r-left"></dd></div>
+      <div><dt data-t="perfect"></dt><dd id="r-perfect" dir="ltr"></dd></div>
     </dl>
     <button id="again" class="main" data-t="again"></button>
     <button id="share" class="sub" data-t="share"></button>

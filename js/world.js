@@ -1,240 +1,202 @@
-// 景色・線路・雪の壁・車両
+// 景色・線路・雪の壁・踏切・ポイント
 import * as THREE from '../vendor/three.module.min.js';
 import { CONFIG as C } from './config.js';
+import * as X from './textures.js';
+import { buildTrain, merge, box, cyl } from './train.js';
+const { rnd, noise, fbm, FOG } = X;
 
 const HALF = 1.9;                 // 線路の溝の半分の幅
 const GROUND = 0.5;               // まわりの雪原の高さ（レール面=0）
-const rnd = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
-// 色つきの形をまとめて1つの描画にする（スマホ向けに描画回数を減らす）
-function merge(parts) {
-  const pos = [], nor = [], col = [], c = new THREE.Color();
-  for (const { g, color, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1] } of parts) {
-    const h = g.index ? g.toNonIndexed() : g.clone();
-    h.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(...s)));
-    h.computeVertexNormals();
-    pos.push(...h.attributes.position.array); nor.push(...h.attributes.normal.array);
-    c.set(color);
-    for (let i = 0; i < h.attributes.position.count; i++) col.push(c.r, c.g, c.b);
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  return out;
-}
-const box = (w, h, d, color, x, y, z, rx = 0, ry = 0, rz = 0) =>
-  ({ g: new THREE.BoxGeometry(w, h, d), color, p: [x, y, z], r: [rx, ry, rz] });
-
-function canvasTex(w, h, draw, repeat) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  draw(cv.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
-function snowTex() {
-  return canvasTex(128, 128, (g, w, h) => {
-    g.fillStyle = '#eef3fb'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 90; i++) {
-      const x = rnd(i) * w, y = rnd(i + 500) * h, r = 4 + rnd(i + 900) * 14;
-      g.fillStyle = i % 2 ? 'rgba(170,192,226,.16)' : 'rgba(255,255,255,.28)';
-      for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) {
-        g.beginPath(); g.ellipse(x + ox, y + oy, r, r * 0.45, 0, 0, 7); g.fill();
-      }
-    }
-  }, true);
-}
-
-// ---- 架空のラッセル車（黒）と機関車（赤）。先頭の先端が z=0、後ろが +z ----
-function buildTrain() {
-  const K = '#23262e', K2 = '#3a4150', R = '#c5281f', R2 = '#8f1a16', S = '#e9f0fb', Y = '#ffd35a', G = '#59606d';
-  const parts = [];
-  // くさび形の雪かき：左右の板を前で合わせる
-  const wedge = new THREE.BufferGeometry();
-  const V = [[0, .12, 0], [-1.75, .12, 3], [-1.95, 2.5, 3.5], [0, 2.1, 1.5], [1.75, .12, 3], [1.95, 2.5, 3.5]];
-  const tri = [[0, 2, 1], [0, 3, 2], [0, 4, 5], [0, 5, 3], [3, 5, 2]];
-  wedge.setAttribute('position', new THREE.Float32BufferAttribute(tri.flat().flatMap(i => V[i]), 3));
-  parts.push({ g: wedge, color: '#3c4350' });
-  parts.push(box(.12, 2.6, .12, Y, 0, 1.15, .72, .62));                       // 先端の黄色い縁
-  for (const x of [-1, 1]) {
-    parts.push(box(.1, 1.9, 2.6, '#4a5260', x * 2.0, 1.25, 4.5, 0, x * -.12));  // 横の翼
-    parts.push(box(.12, .12, 2.6, Y, x * 2.0, 2.2, 4.5, 0, x * -.12));
-  }
-  parts.push(box(2.7, 1.9, 5, K, 0, 1.75, 6.0), box(2.8, .18, 5.2, K2, 0, 2.8, 6.0), box(1.5, .1, 2.2, S, .3, 2.92, 7.3));
-  parts.push(box(2.0, .75, 1.7, K2, 0, 3.2, 5.0), box(2.1, .14, 1.8, S, 0, 3.64, 5.0));
-  parts.push(box(1.6, .36, .05, Y, 0, 3.25, 5.88));                            // 見張り窓の明かり
-  parts.push(box(2.3, .6, 6.8, '#171a20', 0, .55, 5.6));
-  // 機関車
-  parts.push(box(2.3, .6, 9, '#171a20', 0, .55, 13.6));
-  parts.push(box(2.75, .3, 9.2, G, 0, 1.0, 13.6));
-  parts.push(box(1.75, 1.35, 4.6, R, 0, 1.8, 11.6), box(.9, .1, 2.6, S, .3, 2.52, 12.4));
-  parts.push(box(.5, .5, .5, '#1b1e25', 0, 2.8, 10.7));
-  parts.push(box(1.78, .14, 4.62, '#f3e6c8', 0, 1.5, 11.6));
-  parts.push(box(2.7, 2.3, 2.6, R, 0, 2.3, 15.2), box(2.9, .2, 2.9, R2, 0, 3.52, 15.2), box(2.1, .12, 2.0, S, 0, 3.66, 15.0));
-  parts.push(box(2.72, .14, 2.62, '#f3e6c8', 0, 1.7, 15.2));
-  parts.push(box(.85, .7, .05, Y, -.6, 2.75, 16.52), box(.85, .7, .05, Y, .6, 2.75, 16.52));
-  parts.push(box(.05, .7, 1.4, Y, -1.37, 2.75, 15.2), box(.05, .7, 1.4, Y, 1.37, 2.75, 15.2));
-  parts.push(box(2.2, .9, 1.4, R, 0, 1.55, 17.2), box(2.1, .1, 1.3, S, 0, 2.05, 17.2));
-  parts.push(box(.22, .22, .06, '#ff5a3c', -.8, 1.55, 17.93), box(.22, .22, .06, '#ff5a3c', .8, 1.55, 17.93));
-  const mesh = new THREE.Mesh(merge(parts), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
-  const group = new THREE.Group(); group.add(mesh);
-  // 前照灯の光（板を重ねただけの軽い表現）
-  const glow = canvasTex(64, 128, (g, w, h) => {
-    const im = g.createImageData(w, h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const t = y / h, dx = (x / w - .5) / (.1 + .3 * (1 - t));
-      const a = Math.max(0, 1 - dx * dx) * Math.pow(t, 1.3) * Math.min(1, (1 - t) * 4);
-      const i = (y * w + x) * 4; im.data[i] = 255; im.data[i + 1] = 226; im.data[i + 2] = 160; im.data[i + 3] = a * 120;
-    }
-    g.putImageData(im, 0, 0);
-  });
-  const light = new THREE.Mesh(new THREE.PlaneGeometry(13, 42),
-    new THREE.MeshBasicMaterial({ map: glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-  light.rotation.x = -Math.PI / 2; light.position.set(0, GROUND + .06, -20.5);
-  group.add(light); group.userData.light = light;
-  return group;
-}
-
-// ---- 雪の壁 ---- 四方が切り立った雪の山
+// 自然な丸みと荒れのある雪の山。四方は切り立つ
 function snowBlock(x0, x1, len, depth, seed, taper) {
-  const nx = 6, nz = Math.max(3, Math.round(len / 2));
-  const us = [0, .001], vs = [0, .001];
+  const nx = Math.max(8, Math.round((x1 - x0) * 2)), nz = Math.max(6, Math.round(len * 1.6));
+  const us = [0, .004, .02], vs = [0, .3 / len * .1, .3 / len];
   for (let i = 1; i < nx; i++) us.push(i / nx);
-  for (let i = 1; i < nz; i++) vs.push(i / nz);
-  us.push(.999, 1); vs.push(.999, 1);
-  const pos = [], idx = [], W = us.length, H = vs.length;
+  for (let i = 1; i < nz; i++) { const v = i / nz; if (v * len > .45 && v * len < len - .45) vs.push(v); }
+  us.push(.98, .996, 1); vs.push(1 - .3 / len, 1 - .03 / len, 1);
+  const W = us.length, H = vs.length, pos = [], uv = [], idx = [];
   vs.forEach((v, j) => us.forEach((u, i) => {
-    const edge = i === 0 || j === 0 || i === W - 1 || j === H - 1;
-    const bump = .86 + .28 * rnd(seed + i * 7.3 + j * 13.7);
-    let h = edge ? 0 : depth * bump * taper(u);
-    const jx = edge ? 0 : (rnd(seed + i + j * 31) - .5) * .3;
-    pos.push(x0 + (x1 - x0) * u + jx, h, -len * v);
+    const X0 = x0 + (x1 - x0) * u, Z = len * v, e = Math.min(i, W - 1 - i, j, H - 1 - j);
+    const top = depth * taper(u) * (.8 + .36 * fbm(X0 * .55 + seed, Z * .5, 3)) + .1 * (noise(X0 * 3 + seed, Z * 3) - .5);
+    const y = e === 0 ? -.1 : e === 1 ? top * .8 : e === 2 ? top * .97 : top;
+    const face = e < 2 ? (noise(X0 * 2 + seed, Z * 2 + y) - .5) * .35 : 0; // 切り口の荒れ
+    pos.push(X0 + (i < 2 || i > W - 3 ? face * .4 : 0), y, -Z + (j < 2 ? face : 0)); uv.push(X0 / 3.2, (Z + (j < 3 ? -y : y)) / 3.2);
   }));
-  for (let j = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++) {
-    const a = j * W + i, b = a + 1, c = a + W, d = c + 1;
-    idx.push(a, b, c, b, d, c);
-  }
+  for (let j = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++) { const a = j * W + i, c = a + W; idx.push(a, a + 1, c, a + 1, c + 1, c); }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  const n = g.toNonIndexed(); n.computeVertexNormals();
-  return n;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
 }
 
-export function createWorld(scene, Q, run) {
-  const FOG = '#5872a6';
-  scene.fog = new THREE.Fog(FOG, 45, 330);
-  scene.background = new THREE.Color(FOG);
-  scene.add(new THREE.HemisphereLight('#a9c4ff', '#40558c', 2.1));
-  const sun = new THREE.DirectionalLight('#dfe9ff', 1.7); sun.position.set(-5, 8, 5); scene.add(sun);
-
+export function createWorld(scene, Q, renderer, first) {
+  scene.fog = new THREE.Fog(FOG, 35, 330); scene.background = new THREE.Color(FOG);
+  scene.add(new THREE.HemisphereLight('#a8c0ee', '#5b6885', 1.55));
   const follow = new THREE.Group(); scene.add(follow);   // 車両と一緒に進むもの
+  // 地平からの弱い朝の光。車両のまわりだけ影を落とす
+  const sun = new THREE.DirectionalLight('#ffe3d0', 2.1); sun.position.set(-22, 17, -9); sun.target.position.set(0, 0, 0); follow.add(sun, sun.target);
+  sun.castShadow = Q.shadow > 0;
+  if (Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 24, bottom: -24, near: 1, far: 70 }); sun.shadow.bias = -.002; sun.shadow.normalBias = .06; }
+  // 前照灯
+  const lamp = new THREE.SpotLight('#ffd9a0', 90, 110, .3, .85, 1.05); lamp.position.set(0, 3.7, 3); lamp.target.position.set(0, .2, -26); follow.add(lamp, lamp.target);
 
-  // 空：上は濃い青、地平は薄い雪明かり
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(1500, 700), new THREE.MeshBasicMaterial({
-    fog: false, depthWrite: false, map: canvasTex(4, 256, (g, w, h) => {
-      const gr = g.createLinearGradient(0, 0, 0, h);
-      gr.addColorStop(0, '#0f1c44'); gr.addColorStop(.35, '#2a4280'); gr.addColorStop(.62, FOG); gr.addColorStop(1, FOG);
-      g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    }) }));
-  sky.position.set(0, 140, -520); sky.renderOrder = -2; follow.add(sky);
-  // 遠くの山なみ
-  const ridge = new THREE.Shape(); ridge.moveTo(-420, 0);
-  for (let i = 0; i <= 42; i++) ridge.lineTo(-420 + i * 20, 22 + 46 * rnd(i + 3) * (0.5 + Math.abs(i - 21) / 28));
-  ridge.lineTo(420, 0);
-  const hills = new THREE.Mesh(new THREE.ShapeGeometry(ridge), new THREE.MeshBasicMaterial({ color: '#4a639a', fog: false }));
-  hills.position.set(0, -4, -480); hills.renderOrder = -1; follow.add(hills);
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(480, 400), new THREE.MeshBasicMaterial({ map: X.sky(), fog: false, depthWrite: false, toneMapped: false }));
+  sky.position.set(0, 113, -520); sky.renderOrder = -2; follow.add(sky);
 
-  // 雪原（左右）と、これからかく線路の上の雪。模様をずらして進んで見せる
-  const LEN = 420, TILE = 9, scrolls = [];
-  const snowMat = (rx, ry) => { const t = snowTex(); t.repeat.set(rx, ry); return new THREE.MeshLambertMaterial({ map: t, color: '#7088c0' }); };
-  const ground = (x0, x1, y, zc, len, mat, parent) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, len), mat);
-    m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, zc); parent.add(m); return m;
+  const bump = X.snowNormal();
+  const snowMat = (color, ns = .9, rx = 1, ry = 1) => {
+    const n = bump.clone(); n.needsUpdate = true; n.repeat.set(rx, ry);
+    return new THREE.MeshLambertMaterial({ color, normalMap: n, normalScale: new THREE.Vector2(ns, ns) });
   };
-  const sideMat = snowMat(130 / TILE, LEN / TILE); scrolls.push([sideMat.map, TILE]);
-  ground(-HALF - 130, -HALF, GROUND, -LEN / 2 + 40, LEN, sideMat, follow);
-  ground(HALF, HALF + 130, GROUND, -LEN / 2 + 40, LEN, sideMat, follow);
-  const cliffMat = new THREE.MeshLambertMaterial({ color: '#5f78b2' });
-  for (const x of [-1, 1]) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(LEN, GROUND + .3), cliffMat);
-    m.rotation.y = -x * Math.PI / 2; m.position.set(x * HALF, GROUND / 2 - .15, -LEN / 2 + 40); follow.add(m);
-  }
-  const bedTile = 2.4;
-  const bedTex = canvasTex(64, 64, (g) => {
-    g.fillStyle = '#7f8fae'; g.fillRect(0, 0, 64, 64);
-    for (let i = 0; i < 60; i++) { g.fillStyle = i % 2 ? '#a8b8d6' : '#5f6c88'; g.fillRect(rnd(i) * 64, rnd(i + 70) * 64, 3, 2); }
-    g.fillStyle = '#3f3632'; g.fillRect(6, 8, 52, 13); g.fillRect(6, 40, 52, 13);
-    g.fillStyle = '#6c5d55'; g.fillRect(6, 8, 52, 3); g.fillRect(6, 40, 52, 3);
-  }, true);
-  bedTex.repeat.set(1, LEN / bedTile); scrolls.push([bedTex, bedTile]);
-  ground(-HALF, HALF, -.22, -LEN / 2 + 40, LEN, new THREE.MeshLambertMaterial({ map: bedTex }), follow);
-  const railMat = new THREE.MeshLambertMaterial({ color: '#c9d4e8' });
-  for (const x of [-.62, .62]) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(.1, .2, LEN), railMat); m.position.set(x, -.12, -LEN / 2 + 40); follow.add(m);
-  }
-  const cover = new THREE.Group(); scene.add(cover);
-  const coverMat = snowMat(HALF * 2 / TILE, 330 / TILE); scrolls.push([coverMat.map, TILE]);
-  ground(-HALF, HALF, C.snow.trackDepth, -165, 330, coverMat, cover);
-  const lip = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, .6), cliffMat); lip.position.y = C.snow.trackDepth - .3; cover.add(lip);
+  // ---- 雪原 ---- 起伏のある地面を1枚作り、前へ送り直して使い回す
+  const P = 120, xs = [HALF, HALF + .05, 2.4, 3, 3.8, 4.8, 6, 7.5, 9.5, 12, 15, 19, 24, 30, 38, 48, 62, 80, 105, 140], NZ = 60;
+  const hill = (x, z) => {
+    const a = Math.abs(x), far = Math.min(1, Math.max(0, (a - 9) / 40));
+    const berm = Math.exp(-Math.pow((a - 3.7) / 1.3, 2)) * (.35 + .75 * noise(z / 7.5 + (x > 0 ? 40 : 0), 3, 16));   // 線路わきの雪の土手
+    return GROUND - .06 + berm + .5 * Math.min(1, (a - HALF) / 6) * fbm(x / 9 + 50, z / 7.5, 3, 0, 16) + far * 5 * Math.pow(fbm(x / 34 + 9, z / 30, 3, 0, 4), 2);
+  };
+  const flat = { value: [new THREE.Vector2(1e5, 1), new THREE.Vector2(1e5, 1), new THREE.Vector2(1e5, 1)] };
+  const groundMat = snowMat('#c3d0e8', 1.2);
+  groundMat.onBeforeCompile = (s) => { // 踏切とポイントの所は平らにならす
+    s.uniforms.uFlat = flat;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uFlat[3];')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float wz = (modelMatrix * vec4(position, 1.)).z;
+        for (int i = 0; i < 3; i++) { float k = smoothstep(uFlat[i].y + 3., uFlat[i].y, abs(wz - uFlat[i].x)) * smoothstep(60., 30., abs(position.x)); transformed.y = mix(transformed.y, .36, k); }`);
+  };
+  const side = (dir) => {
+    const pos = [], nor = [], uv = [], idx = [], W = xs.length, n = new THREE.Vector3();
+    for (let j = 0; j <= NZ; j++) xs.forEach((x, i) => {
+      const X0 = x * dir, Z = j / NZ * P, h = i === 0 ? -.3 : hill(X0, Z), e = .3;
+      n.set(hill(X0 - e, Z) - hill(X0 + e, Z), 2 * e, -(hill(X0, Z - e) - hill(X0, Z + e))).normalize();
+      if (i === 0) n.set(-dir, .15, 0);
+      pos.push(X0, h, -Z); nor.push(n.x, n.y, n.z); uv.push(X0 / 5 + (i ? 0 : .15), Z / 5);
+    });
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < W - 1; i++) { const a = j * W + i, b = a + W; dir > 0 ? idx.push(a, a + 1, b, a + 1, b + 1, b) : idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+  };
+  const tiles = [], gs = [side(-1), side(1)];
+  for (let i = 0; i < 4; i++) { const t = new THREE.Group(); for (const g of gs) { const m = new THREE.Mesh(g, groundMat); m.receiveShadow = true; m.frustumCulled = false; t.add(m); } scene.add(t); tiles.push(t); }
 
-  // 木と電柱：同じ物を前へ送り直して使い回す
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p3 = new THREE.Vector3(), s3 = new THREE.Vector3();
-  const lambert = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  const cone = (r, h) => new THREE.ConeGeometry(r, h, 6);
-  const tree = merge([
-    { g: new THREE.CylinderGeometry(.18, .25, 1.4, 5), color: '#3a2f38', p: [0, .7, 0] },
-    { g: cone(1.7, 2.8), color: '#2b4a63', p: [0, 2.3, 0] }, { g: cone(1.35, 1.8), color: '#dfe9fa', p: [0, 3.1, 0] },
-    { g: cone(1.25, 2.4), color: '#2f5069', p: [0, 4.0, 0] }, { g: cone(.95, 1.7), color: '#eef4ff', p: [0, 4.75, 0] }]);
-  const pole = merge([box(.18, 7, .18, '#39415a', 0, 3.5, 0), box(1.7, .13, .13, '#39415a', 0, 6.3, 0), box(1.7, .08, .16, '#e6eefb', 0, 6.41, 0)]);
-  const repeated = (geo, count, gap, place) => {
-    const im = new THREE.InstancedMesh(geo, lambert, count); im.frustumCulled = false; scene.add(im);
-    let last = null;
+  // ---- 線路 ----
+  const LEN = 420, scrolls = [], plane = (w, l, mat, y, z, parent) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat); m.rotation.x = -Math.PI / 2; m.position.set(0, y, z); m.receiveShadow = true; parent.add(m); return m; };
+  const bed = X.trackBed(); bed.repeat.set(1, 60 / 2.4); scrolls.push([bed, 2.4, () => -40]);
+  plane(HALF * 2, 60, new THREE.MeshLambertMaterial({ map: bed }), -.22, 10, follow);
+  const steel = new THREE.MeshStandardMaterial({ color: '#aab4c4', metalness: .8, roughness: .35 });
+  for (const x of [-.62, .62]) { const m = new THREE.Mesh(new THREE.BoxGeometry(.09, .2, 60), steel); m.position.set(x, -.12, 10); follow.add(m); }
+  const cover = new THREE.Group(); scene.add(cover);
+  const coverMat = snowMat('#c3d0e8', .9, HALF * 2 / 3.5, 330 / 3.5); scrolls.push([coverMat.normalMap, 3.5, () => 1.2]);
+  plane(HALF * 2, 330, coverMat, C.snow.trackDepth, -165, cover);
+
+  // ---- 木と電柱・電線 ----
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p3 = new THREE.Vector3(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const repeated = (geo, mat, count, gap, place) => {
+    const im = new THREE.InstancedMesh(geo, mat, count); im.frustumCulled = false; scene.add(im); let last = null;
     return (s) => {
-      const base = Math.floor((s - 26) / gap); if (base === last) return; last = base;
-      for (let i = 0; i < count; i++) { place(base + i); im.setMatrixAt(i, m4.compose(p3, q, s3)); }
+      const base = Math.floor((s - 30) / gap); if (base === last) return; last = base;
+      for (let i = 0; i < count; i++) { place(base + count - 1 - i); im.setMatrixAt(i, m4.compose(p3, q, s3)); }
       im.instanceMatrix.needsUpdate = true;
     };
   };
-  const tgap = 270 / Q.trees;
-  const props = [
-    repeated(tree, Q.trees, tgap, (n) => {
-      const side = rnd(n) < .5 ? -1 : 1, k = .8 + rnd(n + .3) * .9;
-      p3.set(side * (11 + rnd(n + .6) * rnd(n + .8) * 60), GROUND - .2, -n * tgap); s3.set(k, k, k); q.setFromAxisAngle(up, rnd(n) * 6);
-    }),
-    repeated(pole, 8, 38, (n) => { p3.set(-6.4, GROUND - .2, -n * 38); s3.set(1, 1, 1); q.identity(); }),
-  ];
+  const treeTex = X.trees(), per = Math.round(Q.trees / 3), tgap = 300 / per;
+  const nearMark = (z, r) => run.marks.some((m) => Math.abs(z - (m.start + m.end) / 2) < r);
+  const props = [0, 1, 2].map((k) => {
+    const g = new THREE.PlaneGeometry(4.6, 9.2); g.translate(0, 4.4, 0);
+    for (let i = 0; i < 4; i++) g.attributes.uv.setX(i, (k + g.attributes.uv.getX(i)) / 3);
+    g.attributes.normal.array.forEach((_, i, a) => { a[i] = i % 3 === 1 ? .9 : i % 3 === 2 ? .45 : 0; });
+    return repeated(g, new THREE.MeshLambertMaterial({ map: treeTex, alphaTest: .45, side: THREE.DoubleSide }), per, tgap, (n) => {
+      const a = n * 3 + k, sd = rnd(a) < .5 ? -1 : 1, z = (n + rnd(a + .4)) * tgap, x = sd * (10 + Math.pow(rnd(a + .6), 1.5) * 62), h = .62 + rnd(a + .3) * .75;
+      p3.set(x, hill(x, ((z % P) + P) % P) - .3, -z); q.identity(); s3.set(h * (sd < 0 ? -1 : 1), nearMark(z, 11) && Math.abs(x) < 34 ? 0 : h, h);
+    });
+  });
+  const wood = '#4a4038', pp = [cyl(.13, 8, wood, 0, 4, 0, 0, 0, 0, .1, 8), box(1.9, .12, .12, wood, 0, 7.2, 0), box(1.3, .1, .1, wood, 0, 6.5, 0), box(1.9, .06, .15, '#dfe7f5', 0, 7.29, 0)];
+  for (const x of [-.8, 0, .8]) {
+    pp.push(cyl(.05, .18, '#d8dee8', x, 7.38, 0, 0, 0, 0, .05, 6));
+    for (let i = 0; i < 8; i++) { const a = i / 8, b = (i + 1) / 8, y = (t) => 7.45 - 2.4 * t * (1 - t), dy = y(b) - y(a), l = 38 / 8; pp.push(box(.022, .022, Math.hypot(l, dy), '#20242c', x, (y(a) + y(b)) / 2, -(a + b) / 2 * 38, Math.atan2(dy, l))); }
+  }
+  props.push(repeated(merge(pp), new THREE.MeshLambertMaterial({ vertexColors: true }), 8, 38, (n) => { p3.set(-7.2, .3, -n * 38 - 9); s3.set(1, 1, 1); q.identity(); }));
 
-  // 雪の壁。真ん中は車両が進んだぶんだけ削れ、左右の土手は残る
-  const wallMat = new THREE.MeshLambertMaterial({ color: '#eef4ff', emissive: '#26304e', flatShading: true });
+  // ---- 雪の壁 ---- 真ん中は車両が進んだぶんだけ削れ、左右の土手は残る
+  let run = first;
+  const wallMat = snowMat('#f3f7ff', 1.5);
   const walls = run.walls.map((w) => {
     const g = new THREE.Group(); g.position.z = -w.start; scene.add(g);
-    const core = new THREE.Mesh(snowBlock(-HALF, HALF, w.length, w.depth, w.i * 100 + 1, () => 1), wallMat);
-    core.position.z = -w.length;                       // 奥の端を支点にして縮める
-    core.geometry.translate(0, 0, w.length);
-    g.add(core);
-    const edge = Math.max(.7, w.depth);
-    g.add(new THREE.Mesh(snowBlock(-HALF - 11, -HALF, w.length, edge, w.i * 100 + 37, (u) => Math.pow(u, .7)), wallMat));
-    g.add(new THREE.Mesh(snowBlock(HALF, HALF + 11, w.length, edge, w.i * 100 + 71, (u) => Math.pow(1 - u, .7)), wallMat));
-    return { g, core, w };
+    const mesh = (geo) => { const m = new THREE.Mesh(geo, wallMat); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+    const core = mesh(snowBlock(-HALF - .1, HALF + .1, w.length, w.depth * 1.05, w.i * 10 + 1, () => 1));
+    core.geometry.translate(0, 0, w.length); core.position.z = -w.length;       // 奥の端を支点にして縮める
+    const e = Math.max(1.1, w.depth);
+    mesh(snowBlock(-HALF - 12, -HALF, w.length, e, w.i * 10 + 37, (u) => Math.pow(u, .75)));
+    mesh(snowBlock(HALF, HALF + 12, w.length, e, w.i * 10 + 71, (u) => Math.pow(1 - u, .75)));
+    return { g, core, i: w.i };
   });
 
-  const train = buildTrain(); scene.add(train);
-
-  return {
-    train,
-    update(s, far) {
-      train.position.z = -s; follow.position.z = -s; cover.position.z = -far - 1.2;
-      for (const [t, tile] of scrolls) t.offset.y = ((t === coverMat.map ? far + 1.2 : s - 40) / tile) % 1;
-      for (const f of props) f(s);
-      for (const { g, core, w } of walls) {
-        g.visible = w.end > s - 40 && w.start < s + 330;
-        if (!g.visible) continue;
-        const left = (w.end - w.front) / w.length;
-        core.visible = left > .002; core.scale.z = Math.max(.002, left);
+  // ---- 踏切・ポイント ----
+  const lam = new THREE.MeshLambertMaterial({ vertexColors: true }), basic = (c) => new THREE.MeshBasicMaterial({ color: c });
+  const roadTex = X.road(), bed2 = X.trackBed(), chev = X.chevron(); chev.repeat.set(2, C.fold.window / 2); bed2.repeat.set(1.4, 7);
+  const roadMat = new THREE.MeshLambertMaterial({ map: roadTex }), bedMat = new THREE.MeshLambertMaterial({ map: bed2 });
+  const stripMat = new THREE.MeshBasicMaterial({ map: chev, transparent: true, depthWrite: false }), RED = basic('#ff2a18'), DARK = basic('#3a0f0c'), BLUE = basic('#57b7ff'), YEL = basic('#ffc21a'), GRN = basic('#35e08a');
+  const ball = new THREE.SphereGeometry(.2, 12, 8);
+  const marks = run.marks.map((m) => {
+    const g = new THREE.Group(); g.position.z = -m.start; scene.add(g); const L = m.length, parts = [], reds = [];
+    const lampAt = (mat, x, y, z, s = 1) => { const b = new THREE.Mesh(ball, mat); b.position.set(x, y, z); b.scale.setScalar(s); g.add(b); return b; };
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2 + .8, C.fold.window), stripMat); strip.rotation.x = -Math.PI / 2; strip.position.set(0, .56, C.fold.window / 2); g.add(strip);
+    // 黄色い柱＝たたみ始め、緑の柱＝開いてよい
+    for (const x of [-1, 1]) {
+      for (const [z, c, mt] of [[C.fold.window, '#e0a010', YEL], [-L, '#1f9d62', GRN]]) {
+        for (let i = 0; i < 6; i++) parts.push(cyl(.09, .5, i % 2 ? c : '#1c1e22', x * 3.1, .55 + i * .5, z)); lampAt(mt, x * 3.1, 3.65, z, 1.2);
       }
+    }
+    if (m.type === 'crossing') {
+      const r = new THREE.Mesh(new THREE.PlaneGeometry(L, 70), roadMat); r.rotation.set(-Math.PI / 2, 0, Math.PI / 2); r.position.set(0, .42, -L / 2); r.receiveShadow = true;
+      r.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = 0; }); const u = r.geometry.attributes.uv; [[0, 1], [0, 0], [7, 1], [7, 0]].forEach(([a, b], i) => u.setXY(i, a, b)); g.add(r);
+      for (const x of [-.62, .62]) parts.push(box(.09, .06, L, '#8b95a5', x, .45, -L / 2), box(.16, .04, L, '#23262b', x * .82, .44, -L / 2));
+      for (const x of [-1, 1]) {
+        const px = x * 4.6, pz = x > 0 ? .4 : -L - .4;
+        parts.push(cyl(.09, 4.6, '#30343c', px, 2.3, pz, 0, 0, 0, .08));
+        for (const a of [.8, -.8]) for (let i = -3; i < 4; i++) parts.push(box(.3, .2, .05, i % 2 ? '#1c1e22' : '#e0a010', px + Math.cos(a) * i * .29, 4.25 + Math.sin(a) * i * .29, pz + .1, 0, 0, a));
+        parts.push(box(1.3, .5, .12, '#1c1e22', px, 3.1, pz)); reds.push([lampAt(RED, px - .4, 3.1, pz + .1), lampAt(RED, px + .4, 3.1, pz + .1)]);
+        const bx = x * 5.4; parts.push(box(.4, 1.1, .4, '#d8d2c4', bx, 1.0, pz)); // 遮断機：道をふさいで下りている
+        for (let i = 0; i < 12; i++) parts.push(box(.08, .09, .55, i % 2 ? '#e0a010' : '#1c1e22', bx, 1.45, pz - x * (.3 + i * .55)));
+      }
+    } else {
+      const b = new THREE.Mesh(new THREE.PlaneGeometry(6.4, L), bedMat); b.rotation.x = -Math.PI / 2; b.position.set(.6, .4, -L / 2); b.receiveShadow = true; g.add(b);
+      for (const x of [-.62, .62]) {
+        parts.push(box(.1, .12, L, '#aab4c4', x, .46, -L / 2));
+        for (let i = 0; i < 10; i++) { const t = (i + .5) / 10, z = L * t, dx = 2.9 * t * t, sl = 5.8 * t / L; parts.push(box(.1, .13, L / 10 + .06, '#b9c3d2', x + dx, .46, -z, 0, -Math.atan(sl))); } // 分かれていく線路
+      }
+      parts.push(box(3.4, .1, .22, '#4a4038', .3, .43, -1.4), box(.7, .45, .9, '#c9c2b2', -2.6, .62, -1.4), cyl(.05, 2.6, '#30343c', -2.6, 1.8, -1.4), cyl(.05, 2.4, STEEL2, -1.5, .5, -1.4, 0, 0, Math.PI / 2));
+      parts.push(box(.7, .7, .1, '#1c1e22', -2.6, 3.2, -1.45, 0, 0, Math.PI / 4)); lampAt(BLUE, -2.6, 3.2, -1.36, 1.3);
+    }
+    const mesh = new THREE.Mesh(merge(parts), lam); mesh.receiveShadow = mesh.castShadow = true; g.add(mesh);
+    return { g, m, reds, strip };
+  });
+
+  const train = buildTrain(X.grime(), X.envMap(renderer)); scene.add(train);
+  let time = 0;
+  return {
+    train, sun, lamp,
+    setRun(r) { run = r; },
+    update(s, far, dt) {
+      time += dt;
+      train.position.z = follow.position.z = -s; cover.position.z = -far - 1.2;
+      train.userData.setFold(run.fold); train.userData.beacon.scale.setScalar(.5 + .9 * Math.max(0, Math.sin(time * 7)));
+      for (const [t, tile, off] of scrolls) t.offset.y = (((off() < 0 ? s + off() : far + off()) / tile) % 1);
+      const b0 = Math.floor((s - 45) / P); tiles.forEach((t, i) => { t.position.z = -(b0 + i) * P; });
+      for (const f of props) f(s);
+      for (const { g, core, i } of walls) {
+        const w = run.order[i]; g.visible = w.end > s - 40 && w.start < s + 320; if (!g.visible) continue;
+        const left = (w.end - w.front) / w.length; core.visible = left > .002; core.scale.z = Math.max(.002, left);
+      }
+      let k = 0; for (const f of flat.value) f.set(1e5, 1);
+      const on = Math.sin(time * 9) > 0;
+      for (const { g, m, reds, strip } of marks) {
+        g.visible = m.end > s - 40 && m.start < s + 320; if (!g.visible) continue;
+        if (k < 3) flat.value[k++].set(-(m.start + m.end) / 2, m.length / 2 + .6);
+        strip.visible = m.end > s;
+        for (const [a, b] of reds) { a.material = on ? RED : DARK; b.material = on ? DARK : RED; }
+      }
+      stripMat.opacity = .62 + .3 * Math.sin(time * 6);
     },
   };
 }
+const STEEL2 = '#777e88';

@@ -48,6 +48,16 @@ const RECIPES = {
     return Math.tanh(y * .8) * (.75 + .25 * Math.sin(TAU * 11 * t));
   }],
   clack: [.16, (t, s, sr) => (lp(s, 'a', noise(), 1300, sr) * 2 + Math.sin(TAU * 210 * t) * .7) * Math.exp(-t * 42)],
+  // 引っかかった音：鉄がぶつかってきしむ
+  clang: [1.1, (t, s, sr) => {
+    let y = 0; for (const [f, d] of [[187, 5], [431, 7], [743, 6], [1130, 9], [1787, 12], [2630, 16]]) y += Math.sin(TAU * f * t + f) * Math.exp(-t * d);
+    const n = noise(); return Math.tanh(y * .8) + (n - lp(s, 'a', n, 1600, sr)) * .7 * Math.exp(-t * 10) + Math.tanh(3 * Math.sin(TAU * 62 * t)) * .8 * Math.exp(-t * 9);
+  }],
+  // 見事：澄んだ鐘
+  chime: [1.1, (t) => { let y = 0; for (const [f, at] of [[1047, 0], [1568, .07]]) { const u = t - at; if (u > 0) y += (Math.sin(TAU * f * u) + .3 * Math.sin(TAU * f * 2.76 * u) * Math.exp(-u * 9)) * Math.exp(-u * 4.5) * Math.min(1, u * 400); } return y; }],
+  bell: [.42, (t) => (Math.sin(TAU * 700 * t) + .6 * Math.sin(TAU * 1180 * t) + .3 * Math.sin(TAU * 1893 * t)) * Math.exp(-t * 9) * Math.min(1, t * 500)],
+  // 爪と翼が動く音
+  fold: [.3, (t, s, sr) => { const n = noise(); return (lp(s, 'a', n, 2200, sr) - lp(s, 'b', n, 600, sr)) * Math.min(1, t * 40) * Math.exp(-t * 9) + .8 * Math.sin(TAU * 130 * t) * Math.exp(-Math.pow((t - .16) * 40, 2)); }],
   horn: [1.5, (t) => { // 警笛
     const e = Math.min(1, t * 16) * Math.min(1, (1.5 - t) * 5); let y = 0;
     for (const f of [311, 370, 466]) for (let k = 1; k < 5; k++) y += Math.sin(TAU * f * k * t) / (k * k * .8);
@@ -86,7 +96,7 @@ export const audio = {
     if (!loops.wind) return;
     const s = ctx.createBufferSource(), g = ctx.createGain();
     s.buffer = buf[k]; s.playbackRate.value = rate; g.gain.value = vol;
-    s.connect(g); g.connect(k === 'hit' || k === 'out' ? out : tone); s.start(); // 衝撃はこもらせない
+    s.connect(g); g.connect(k === 'hit' || k === 'out' || k === 'clang' ? out : tone); s.start(); // 衝撃はこもらせない
     s.onended = () => g.disconnect();
   },
   // 毎コマ：速さ(0〜1)、アクセル、壁の中の深さ(外は0)
@@ -103,6 +113,10 @@ export const audio = {
   hit(depth, sp) { this.play('hit', V.hit * Math.min(1.2, .35 + depth * .22 + sp * .25), 1.25 - depth * .15); },
   out(depth) { this.play('out', V.breakout * Math.min(1, .35 + depth * .22), 1.15 - depth * .08); },
   clack(sp) { this.play('clack', V.clack * (.4 + sp * .6), .9 + Math.random() * .1); },
+  clang() { this.play('clang', V.clang); },
+  chime(combo) { this.play('chime', V.chime, 1 + (combo - 2) * .08); },
+  bell(near) { this.play('bell', V.bell * near); },
+  fold(on) { this.play('fold', V.fold, on ? 1.1 : .85); },
   horn() { this.play('horn', V.horn); },
   sleep(on) { if (ctx && loops.wind) (on ? ctx.suspend() : ctx.resume()).catch(() => {}); },
   get muted() { return muted; },

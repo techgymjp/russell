@@ -2,23 +2,42 @@
 export const KMH = 3.6;
 const HALF_WIDTH = 1.8, SNOW_DENSITY = 0.3; // 雪をかく幅の半分(m)、雪の重さ(トン/m³)
 
+const SAFE = 0.6; // これ以上たたんでいれば引っかからない
+
 export function createRun(C) {
   let at = 0;
-  const walls = C.walls.map((w, i) => {
-    const start = at + w.gap;
-    at = start + w.length;
+  const walls = [], marks = [], order = [];
+  C.course.forEach((c, i) => {
+    const start = at + c.gap;
+    at = start + c.length;
     // front: まだ残っている雪の手前の端（途中で止まると、掘った分だけ奥へ進む）
-    return { i, start, end: at, front: start, depth: w.depth, length: w.length };
+    const o = { i, type: c.type, start, end: at, front: start, depth: c.depth || 0, length: c.length, done: false };
+    order.push(o); (c.type === 'wall' ? walls : marks).push(o);
   });
   return {
-    s: 0, far: 0, v: C.run.startSpeed / KMH, top: 0, broken: 0, tons: 0, retries: 0,
-    walls, goal: at + C.goalAfter, inWall: null, state: 'run', timer: 0, backTo: 0,
+    s: 0, far: 0, v: C.run.startSpeed / KMH, top: 0, broken: 0, retries: 0,
+    tons: 0, left: 0, score: 0, combo: 1, perfect: 0, passed: 0,   // 飛ばした雪、残雪、得点、倍率
+    fold: 0, wasHeld: false, pressS: -1e9, pressV: 1, pressT: 9, late: null,
+    walls, marks, order, goal: at + C.goalAfter, inWall: null, state: 'run', timer: 0, backTo: 0,
   };
 }
 
-// 1コマ進める。起きたことは on.hit / on.breakout / on.stuck / on.retry / on.goal で知らせる
+// 1コマ進める。input = { go: 加速, fold: たたむ }。起きたことは on.～ で知らせる
 // state: run=走行中 stuck=壁で停止 back=自動で後退中 goal=ゴール後
-export function step(r, C, throttle, dt, on) {
+export function step(r, C, input, dt, on) {
+  const F = C.fold;
+  if (input.fold !== r.wasHeld) {
+    r.wasHeld = input.fold; on.fold(input.fold);
+    if (input.fold) {
+      r.pressS = r.s; r.pressV = Math.max(1, r.v); r.pressT = 0;
+      if (r.late) { on.late(r.late.o, r.late.t + SAFE * F.time); r.late = null; }
+    }
+  }
+  r.pressT += dt;
+  if (r.late && (r.late.t += dt) > 1.5) r.late = null;
+  r.fold = Math.min(1, Math.max(0, r.fold + (input.fold ? dt : -dt) / F.time));
+  const open = r.fold < 0.5;
+
   if (r.state === 'stuck') {
     if ((r.timer -= dt) <= 0) { r.state = 'back'; r.backTo = Math.max(0, r.s - C.retry.distance); }
     return;
@@ -33,7 +52,7 @@ export function step(r, C, throttle, dt, on) {
   }
 
   const vmax = C.run.maxSpeed / KMH;
-  if (throttle) r.v += Math.max(0, C.run.accel * (1 - C.run.accelFade * r.v / vmax)) * dt;
+  if (input.go) r.v += Math.max(0, C.run.accel * (1 - C.run.accelFade * r.v / vmax)) * dt;
   else r.v = Math.max(0, r.v - C.run.coastDrag * dt);
   r.v = Math.min(r.v, vmax);
 
@@ -49,17 +68,43 @@ export function step(r, C, throttle, dt, on) {
   if (w) {
     // 「勢い（速さの2乗）」を雪の重さぶん削る。遅いほど急に止まる
     dx = Math.min(dx, w.end - r.s);
-    r.v = Math.sqrt(Math.max(0, r.v * r.v - 2 * C.snow.resist * w.depth * dx));
+    r.v = Math.sqrt(Math.max(0, r.v * r.v - 2 * C.snow.resist * (open ? 1 : F.wallResist) * w.depth * dx));
   }
   r.s += dx;
   r.top = Math.max(r.top, r.v);
-  if (r.s > r.far) { // 初めて通る所の雪だけ数える
-    r.tons += (w ? w.depth : C.snow.trackDepth) * HALF_WIDTH * 2 * SNOW_DENSITY * (r.s - r.far);
+
+  // 踏切・ポイント
+  const m = r.marks[r.passed];
+  const inside = m && r.s >= m.start;
+  if (inside) {
+    if (!m.caught && r.fold < SAFE) {
+      m.caught = true; r.combo = 1; r.v *= F.caughtSpeed;
+      const kind = m.entered ? 'open' : 'late';
+      on.caught(m, kind);
+      if (kind === 'late') {
+        if (input.fold) on.late(m, Math.max(0.01, SAFE * F.time - r.pressT));
+        else r.late = { o: m, t: 0 };
+      }
+    }
+    m.entered = true;
+    if (r.s >= m.end) {
+      m.done = true; r.passed++;
+      if (!m.caught) {
+        const early = m.start - r.pressS - F.window;
+        if (early <= 1) { r.perfect++; r.combo = Math.min(F.maxCombo, r.combo + 1); on.perfect(m); }
+        else on.early(m, early / r.pressV);
+      }
+    }
+  }
+
+  if (r.s > r.far) { // 初めて通る所の雪だけ数える。踏切とポイントの上は数えない
+    const t = (w ? w.depth : C.snow.trackDepth) * HALF_WIDTH * 2 * SNOW_DENSITY * (r.s - r.far);
+    if (!inside) { if (open) { r.tons += t; r.score += t * r.combo; } else r.left += t; }
     r.far = r.s;
   }
   if (w) {
     w.front = Math.max(w.front, r.s);
-    if (r.s >= w.end - 1e-6) { r.broken++; r.inWall = null; on.breakout(w); }
+    if (r.s >= w.end - 1e-6) { w.done = true; r.broken++; r.inWall = null; on.breakout(w); }
     else if (r.v * KMH <= C.snow.stuckSpeed) {
       r.v = 0; r.inWall = null; r.state = 'stuck'; r.timer = C.retry.wait; on.stuck(w);
     }
