@@ -106,8 +106,8 @@ jobs:
         run: |
           ADMOB_MODE=production npm run build:app
           npx cap copy android
-          if grep -q "production: { banner: ''" js/ads.js || grep -q "3940256099942544~" android/app/src/main/res/values/strings.xml; then
-            echo "::warning::本番の AdMob の ID が入っていません。この AAB には広告が出ません"
+          if grep -Eq "(banner|interstitial|rewarded): ''" js/ads.js; then
+            echo "::warning::本番の AdMob の ID がそろっていません。ID のない種類の広告は、この AAB では出ません"
           fi
 
       - name: Build signed release AAB (Google Play)

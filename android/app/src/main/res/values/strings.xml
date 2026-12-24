@@ -4,6 +4,6 @@
     <string name="title_activity_main">Snow Plow Train</string>
     <string name="package_name">jp.techgym.russell</string>
     <string name="custom_url_scheme">jp.techgym.russell</string>
-    <!-- AdMob のアプリ ID。今は Google 公式のテスト用。本番の ID（ca-app-pub-…~…）が決まったら差し替える -->
-    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
+    <!-- AdMob のアプリ ID -->
+    <string name="admob_app_id" translatable="false">ca-app-pub-6411535997477460~5441958859</string>
 </resources>
