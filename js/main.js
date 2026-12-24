@@ -219,7 +219,7 @@ $('home').onclick = $('p-home').onclick = () => afterAd(() => { if (cleared) sta
 $('mute').onclick = () => { audio.mute(!audio.muted); $('mute').setAttribute('aria-pressed', audio.muted); };
 $('share').onclick = async () => {
   const text = t('text', { p: Math.round(run.score).toLocaleString('en'), t: Math.round(run.tons), m: run.snowmen }) + (conts ? ` (${t('conts')} ${conts})` : '');
-  const url = isApp ? 'https://techgymjp.github.io/russell/' : location.origin + location.pathname;
+  const url = 'https://techgym.jp/column/claude-code-game-russell/'; // シェアしたときに開くページ
   if (await shareApp(text, url)) return;
   if (navigator.share) {
     try { await navigator.share({ text, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
