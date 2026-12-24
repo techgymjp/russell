@@ -292,7 +292,8 @@ function tick(now) {
   camera.position.set(K.side + n(47, 0) * a * .75, K.height + n(59, 1) * a * .65 - kick * .25 * shakeK, -run.s + K.back + pull - kick * shakeK);
   camera.lookAt(K.side * .3 + look2 * .4 + n(37, 3) * a * .5, 1.7 + lookUp * .8 + n(43, 5) * a * .5, -run.s - 13);
   camera.rotateZ(n(31, 6) * a * .06 - lean * .45);
-  world.around.visible = cine; if (cine) scene.background.lerpColors(ZENITH[0], ZENITH[1], dawn).multiplyScalar(world.dark); // 見上げたとき、空の絵の上のはしをなじませる
+  world.around.visible = cine; world.sky.visible = !cine; // 重ねると継ぎ目が見える
+  if (cine) scene.background.lerpColors(ZENITH[0], ZENITH[1], dawn).multiplyScalar(world.dark); // 見上げたとき、空の絵の上のはしをなじませる
   if (cine) camera.position.setScalar(0), film(dt);
   else if (world.first.visible) world.first.visible = false;
   const fov = cine ? 58 : K.fov + sp * 9 + (hotK += ((playing && run.fever > 0 ? 1 : 0) - hotK) * Math.min(1, dt * 3)) * 5 + fovKick * shakeK;

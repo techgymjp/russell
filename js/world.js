@@ -354,7 +354,7 @@ export function createWorld(scene, Q, renderer, first) {
   let dawn = 0, heading = 0, dark = 1; const tint = new THREE.Color();
   scene.traverse((m) => { if (m.isMesh) m.frustumCulled = false; });
   return {
-    train, sun, lamp, around, first: first1, TOP,
+    train, sun, lamp, sky, around, first: first1, TOP,
     get time() { return time; },
     hit(o) { o.at = time; },
     // 雪だるまになった人は、すぐ雪を払って手を振る
