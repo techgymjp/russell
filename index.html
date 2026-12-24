@@ -47,6 +47,8 @@
     <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="on" d="M16 9q2 3 0 6M18.5 6.500q4 5.500 0 11" /><path class="off" d="m16 9 5 6m0-6-5 6"/></svg>
   </button>
 
+  <button id="stop" class="icon" data-a="paused" hidden><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z" fill="currentColor"/></svg></button>
+
   <section id="title" class="screen">
     <h1 data-t="title"></h1>
     <div class="foot">
@@ -54,6 +56,7 @@
       <button id="start" class="main" disabled></button>
       <button id="how" class="sub" data-t="how"></button>
       <select id="lang" data-a="lang"></select>
+      <div id="app-foot" hidden><span id="ver"></span><a data-t="privacy" href="https://techgym.jp/privacy-policy/" target="_blank" rel="noopener"></a><button id="ad-set" data-t="adSet" hidden></button></div>
     </div>
   </section>
 
@@ -62,6 +65,18 @@
     <ul><li data-t="h1"></li><li data-t="h2"></li><li data-t="h3"></li><li data-t="h4"></li><li class="key" data-t="overRule"></li><li data-t="h5"></li><li data-t="h6"></li><li data-t="h7"></li><li data-t="h9"></li><li data-t="hEdge"></li><li data-t="h11"></li><li data-t="hSlope"></li><li data-t="h10"></li><li data-t="hStage"></li><li class="pc" data-t="pc"></li></ul>
     <button id="close" class="main" data-t="close"></button>
     <a id="privacy" data-t="privacy" href="https://techgym.jp/privacy-policy/" target="_blank" rel="noopener"></a>
+  </section>
+
+  <section id="pause" class="screen page" hidden>
+    <h2 data-t="paused"></h2>
+    <button id="resume" class="main" data-t="resume"></button>
+    <button id="p-home" class="sub" data-t="home"></button>
+  </section>
+
+  <section id="cont" class="screen page" hidden>
+    <h2 data-t="contQ"></h2>
+    <button id="c-ad" class="main"></button>
+    <button id="c-end" class="sub" data-t="giveUp"></button>
   </section>
 
   <section id="result" class="screen page" hidden>
@@ -75,6 +90,7 @@
       <div><dt data-t="snowmen"></dt><dd id="r-men"></dd></div>
       <div><dt data-t="snow"></dt><dd id="r-snow"></dd></div>
       <div><dt data-t="left"></dt><dd id="r-left"></dd></div>
+      <div hidden><dt data-t="conts"></dt><dd id="r-conts"></dd></div>
       <div><dt data-t="perfect"></dt><dd id="r-perfect" dir="ltr"></dd></div>
     </dl>
     <button id="again" class="main"></button>

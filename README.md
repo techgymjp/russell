@@ -25,12 +25,41 @@
 | `js/i18n.js` | 20言語の文言 |
 | `js/main.js` | 進行・入力・カメラ |
 | `js/native.js` | アプリのときだけの処理（戻るボタン・共有） |
+| `js/ads.js` | アプリのときだけの広告（AdMob）。ウェブ版では何もしない |
 | `sw.js`・`manifest.webmanifest` | オフラインで遊ぶ・ホーム画面に置くための設定 |
 | `android/`・`scripts/build-web.js` | Androidアプリ |
-| `docs/store/` | Google Play に載せる文章と画像 |
+| `assets/` | アプリのアイコンの元画像 |
+| `docs/store/` | Google Play に載せる文章（`listing.md`）と画像 |
 
 ## Androidアプリ
 
-`main` に push すると GitHub Actions（`.github/workflows/android.yml`）がAPKを作り、Releases の `android-latest` に載せます。Google Play 用のAABは、次の Secrets を登録すると一緒に作られます。鍵とパスワードはリポジトリに入れないでください。
+techgymjp/jet-fighter と同じ構成です（Capacitor 8、パッケージ名 `jp.techgym.russell`）。`main` に push すると GitHub Actions が動作確認用のAPK（テスト広告）を作ります。
+
+- リリース画面：https://github.com/techgymjp/russell/releases/tag/android-latest
+- APK：https://github.com/techgymjp/russell/releases/latest/download/gosetsu-russell.apk
+
+<img src="docs/apk-qr.png" width="200" alt="リリース画面のQRコード">
+
+### 広告
+
+| 種類 | 出す場面 |
+| --- | --- |
+| バナー | タイトル・遊び方・一時停止・結果の画面の下。遊んでいる間は出さない |
+| 全画面 | 遊び始める、もう一度、次のステージへ、一時停止からの再開、タイトルに戻る、のたび |
+| 動画（見るかどうかは選べる） | 失敗したとき、見ると少し手前から続けられる（1回の挑戦で3回まで） |
+
+回数と間隔は `js/config.js` の `ads` で変えられます。本番の広告を出すには、アプリIDを `android/app/src/main/res/values/strings.xml` の `admob_app_id` に、広告ユニットID3つを `js/ads.js` の `production` に入れます。入っていない種類は出ません。本番の広告は自分でタップしないでください。
+
+### Google Play 用のAAB
+
+次の Secrets を登録すると、本番の広告に切り替えた署名付きのAABが Actions の Artifacts（`gosetsu-russell-release-aab`）にできます。鍵とパスワードはリポジトリに入れないでください。
 
 `ANDROID_KEYSTORE_BASE64`・`ANDROID_KEYSTORE_PASSWORD`・`ANDROID_KEY_ALIAS`・`ANDROID_KEY_PASSWORD`
+
+### 手元で動かす
+
+`npm ci` のあと `npm run android:sync`、`npm run android:open`（Android Studio が開きます）。
+
+## ライセンス
+
+著作権はテックジム株式会社に帰属します。許可なく複製・改変・再配布、ウェブサイトやアプリとして公開・販売することはできません。テックジムの受講生が学習目的で使うことは許可します（商用利用は禁止）。くわしくは [LICENSE](LICENSE) を見てください。three.js は MIT ライセンスです。

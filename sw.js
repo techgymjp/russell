@@ -1,7 +1,7 @@
 // 電波がないときも遊べるようにする。つながっている間は、いつも最新のファイルを使う
 const NAME = 'russell-1';
 const FILES = ['./', 'css/style.css', 'vendor/three.module.min.js', 'manifest.webmanifest', 'img/icon-192.png',
-  ...['main', 'config', 'stages', 'physics', 'world', 'bend', 'train', 'textures', 'fx', 'audio', 'music', 'i18n', 'native'].map((n) => `js/${n}.js`)];
+  ...['main', 'config', 'stages', 'physics', 'world', 'bend', 'train', 'textures', 'fx', 'audio', 'music', 'i18n', 'native', 'ads', 'ads-config', 'build-info'].map((n) => `js/${n}.js`)];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(NAME).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('russell-') && k !== NAME).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

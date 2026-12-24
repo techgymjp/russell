@@ -227,6 +227,30 @@ const T7 = {
   sw: ["Chupuchupu!", "Ustadi mkubwa!", "Moto moto!", "Kadiri unavyokunja karibu zaidi na kivuko, ndivyo alama zinavyoongezeka. Ukifikia kizidishi cha juu unakuwa “Moto moto” na kasi ya juu huongezeka.", "Mlima", "Mteremko", "Kwenye mlima kasi hupungua na kuta za theluji ni ngumu kuvunja. Kwenye mteremko kasi huongezeka yenyewe, kwa hiyo achia mapema kabla ya kona na vituo.", "Hatua 10. Fungua reli ili uende hatua inayofuata.", "Hatua inayofuata", "Reli zote zimefunguliwa!", "Mashamba ya Mpunga", "Msitu wa Mierezi", "Madaraja ya Pwani", "Kijiji cha Chemchemi za Moto", "Njia ya Milima Yenye Kona", "Uwanda wa Dhoruba", "Yadi ya Usiku", "Ukumbi wa Theluji", "Ziwa Lililoganda", "Njia ya Theluji Kuu"],
   ta: ["மயிரிழையில்!", "அபாரம்!", "உச்ச நிலை!", "கடவுப்பாதைக்கு முன் எவ்வளவு தாமதமாக மடக்குகிறீர்களோ, அவ்வளவு அதிக மதிப்பெண். பெருக்கி உச்சத்தை எட்டினால் “உச்ச நிலை”, அதிகபட்ச வேகமும் உயரும்.", "ஏற்றம்", "இறக்கம்", "ஏற்றத்தில் வேகம் குறையும், பனிச்சுவரை உடைப்பது கடினம். இறக்கத்தில் வேகம் தானாகக் கூடும்; வளைவுக்கும் நிலையத்துக்கும் முன்பே விடுங்கள்.", "மொத்தம் 10 கட்டங்கள். தடத்தைத் திறந்தால் அடுத்த கட்டம்.", "அடுத்த கட்டம்", "எல்லாத் தடங்களும் திறந்தன!", "நெல்வயல் கிராமம்", "தேவதாரு காடு", "கடலோரப் பாலங்கள்", "வெந்நீரூற்று கிராமம்", "வளைந்த கணவாய்", "பனிப்புயல் சமவெளி", "இரவு ரயில் முற்றம்", "பனி நடைபாதை", "உறைந்த ஏரி", "பெரும்பனிக் கணவாய்"],
 };
+// 一時停止と、広告を見て続ける画面
+const KEYS8 = ["paused", "resume", "contQ", "contAd", "giveUp", "conts", "adSet"];
+const T8 = {
+  ja: ["一時停止", "再開", "続けますか？", "広告を見て、少し手前から続ける（残り{n}回）", "結果を見る", "やり直し", "広告の設定"],
+  en: ["Paused", "Resume", "Continue?", "Watch an ad to continue from a little before ({n} left)", "See result", "Continues", "Ad settings"],
+  es: ["Pausa", "Reanudar", "¿Continuar?", "Ver un anuncio para seguir desde un poco antes (quedan {n})", "Ver resultado", "Continuaciones", "Ajustes de anuncios"],
+  pt: ["Pausado", "Retomar", "Continuar?", "Ver um anúncio para continuar de um pouco antes (restam {n})", "Ver resultado", "Continuações", "Configurações de anúncios"],
+  de: ["Pause", "Weiter", "Weiterfahren?", "Werbung ansehen und kurz davor weiterfahren (noch {n})", "Ergebnis ansehen", "Fortsetzungen", "Werbeeinstellungen"],
+  fr: ["Pause", "Reprendre", "Continuer ?", "Regarder une pub pour repartir un peu avant (reste {n})", "Voir le résultat", "Reprises", "Paramètres des pubs"],
+  it: ["Pausa", "Riprendi", "Continuare?", "Guarda un annuncio per ripartire da poco prima (ne restano {n})", "Vedi risultato", "Continuazioni", "Impostazioni annunci"],
+  ko: ["일시정지", "계속하기", "이어서 할까요?", "광고를 보고 조금 앞에서 이어 하기 (남은 횟수 {n})", "결과 보기", "이어 하기", "광고 설정"],
+  'zh-TW': ["暫停", "繼續", "要繼續嗎？", "觀看廣告，從稍早處繼續（剩{n}次）", "查看結果", "接續次數", "廣告設定"],
+  id: ["Jeda", "Lanjutkan", "Lanjut?", "Tonton iklan untuk lanjut dari sedikit sebelumnya (sisa {n})", "Lihat hasil", "Lanjutan", "Setelan iklan"],
+  ru: ["Пауза", "Продолжить", "Продолжить?", "Посмотреть рекламу и продолжить чуть раньше (осталось {n})", "Результат", "Продолжений", "Настройки рекламы"],
+  vi: ["Tạm dừng", "Tiếp tục", "Chơi tiếp?", "Xem quảng cáo để chơi tiếp từ trước đó một chút (còn {n})", "Xem kết quả", "Số lần chơi tiếp", "Cài đặt quảng cáo"],
+  tr: ["Duraklatıldı", "Devam et", "Devam edilsin mi?", "Reklam izle, biraz öncesinden devam et ({n} hak kaldı)", "Sonucu gör", "Devam sayısı", "Reklam ayarları"],
+  th: ["หยุดชั่วคราว", "เล่นต่อ", "เล่นต่อไหม?", "ดูโฆษณาเพื่อเล่นต่อจากก่อนหน้านี้เล็กน้อย (เหลือ {n})", "ดูผลลัพธ์", "จำนวนครั้งที่เล่นต่อ", "ตั้งค่าโฆษณา"],
+  ar: ["إيقاف مؤقت", "استئناف", "هل تتابع؟", "شاهد إعلانًا لتتابع من قبل ذلك بقليل (المتبقي {n})", "عرض النتيجة", "مرات المتابعة", "إعدادات الإعلانات"],
+  hi: ["रुका हुआ", "जारी रखें", "आगे खेलें?", "विज्ञापन देखकर थोड़ा पहले से जारी रखें ({n} बाक़ी)", "नतीजा देखें", "दोबारा जारी", "विज्ञापन सेटिंग"],
+  bn: ["বিরতি", "আবার শুরু", "চালিয়ে যাবেন?", "বিজ্ঞাপন দেখে একটু আগে থেকে চালিয়ে যান ({n} বাকি)", "ফলাফল দেখুন", "চালিয়ে যাওয়া", "বিজ্ঞাপন সেটিংস"],
+  ur: ["وقفہ", "جاری رکھیں", "آگے کھیلیں؟", "اشتہار دیکھ کر تھوڑا پہلے سے جاری رکھیں ({n} باقی)", "نتیجہ دیکھیں", "دوبارہ جاری", "اشتہار کی ترتیبات"],
+  sw: ["Imesitishwa", "Endelea", "Uendelee?", "Tazama tangazo uendelee kutoka nyuma kidogo (zimebaki {n})", "Ona matokeo", "Kuendelea", "Mipangilio ya matangazo"],
+  ta: ["இடைநிறுத்தம்", "தொடரவும்", "தொடரலாமா?", "விளம்பரம் பார்த்து சற்று முன்பிருந்து தொடரவும் ({n} மீதம்)", "முடிவைப் பார்", "தொடர்ந்தவை", "விளம்பர அமைப்புகள்"],
+};
 export const LANGS = { ja: '日本語', en: 'English', es: 'Español', pt: 'Português', de: 'Deutsch', fr: 'Français', it: 'Italiano', ko: '한국어',
   'zh-TW': '繁體中文', id: 'Bahasa Indonesia', ru: 'Русский', vi: 'Tiếng Việt', tr: 'Türkçe', th: 'ไทย', ar: 'العربية', hi: 'हिन्दी', bn: 'বাংলা', ur: 'اردو', sw: 'Kiswahili', ta: 'தமிழ்' };
 
@@ -246,7 +270,7 @@ function detect() {
 export let lang = detect();
 export function t(key, vars = {}) {
   let text; // 新しい段階の文言を優先する
-  for (const [names, table] of [[KEYS7, T7], [KEYS6, T6], [KEYS5, T5], [KEYS4, T4], [KEYS3, T3], [KEYS2, T2], [KEYS, T]]) { const i = names.indexOf(key); if (i >= 0) { text = table[lang][i]; break; } }
+  for (const [names, table] of [[KEYS8, T8], [KEYS7, T7], [KEYS6, T6], [KEYS5, T5], [KEYS4, T4], [KEYS3, T3], [KEYS2, T2], [KEYS, T]]) { const i = names.indexOf(key); if (i >= 0) { text = table[lang][i]; break; } }
   return text.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
 }
 export function apply() {
@@ -257,4 +281,4 @@ export function apply() {
   for (const e of document.querySelectorAll('[data-a]')) e.setAttribute('aria-label', t(e.dataset.a));
 }
 export function setLang(l) { lang = l; store.set(l); apply(); }
-export const check = () => Object.entries(T).filter(([k, v]) => v.length !== KEYS.length || T2[k]?.length !== KEYS2.length || T3[k]?.length !== KEYS3.length || T4[k]?.length !== KEYS4.length || T5[k]?.length !== KEYS5.length || T6[k]?.length !== KEYS6.length || T7[k]?.length !== KEYS7.length).map(([k]) => k);
+export const check = () => Object.entries(T).filter(([k, v]) => v.length !== KEYS.length || T2[k]?.length !== KEYS2.length || T3[k]?.length !== KEYS3.length || T4[k]?.length !== KEYS4.length || T5[k]?.length !== KEYS5.length || T6[k]?.length !== KEYS6.length || T7[k]?.length !== KEYS7.length || T8[k]?.length !== KEYS8.length).map(([k]) => k);

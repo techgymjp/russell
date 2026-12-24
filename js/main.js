@@ -7,6 +7,8 @@ import { createFx } from './fx.js';
 import { sideAt, riseAt } from './bend.js';
 import { isApp, shareApp, onBack, exitApp } from './native.js';
 import { audio } from './audio.js';
+import { ads } from './ads.js';
+import { APP_VERSION } from './build-info.js';
 import { LANGS, lang, t, apply, setLang } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -125,20 +127,54 @@ addEventListener('keydown', (e) => { const k = KEYMAP[e.code]; if (k && mode ===
 addEventListener('keyup', (e) => { const k = KEYMAP[e.code]; if (k) { if (mode === 'play') e.preventDefault(); keys[k] = false; } });
 const letGo = () => { keys.go = keys.fold = false; finger.go = finger.fold = null; };
 addEventListener('blur', letGo);
-document.addEventListener('visibilitychange', () => { letGo(); last = 0; audio.sleep(document.hidden); });
+document.addEventListener('visibilitychange', () => { letGo(); last = 0; if (ads.showing) return; if (document.hidden) pause(); audio.sleep(document.hidden); });
 
 // ---- 画面の切り替え ----
 function show(m) {
   mode = m; letGo();
-  for (const id of ['title', 'howto', 'result']) $(id).hidden = id !== m;
-  for (const id of ['hud', 'accel', 'fold', 'mute']) $(id).hidden = m !== 'play';
+  for (const id of ['title', 'howto', 'result', 'pause', 'cont']) $(id).hidden = id !== m;
+  for (const id of ['hud', 'accel', 'fold', 'mute', 'stop']) $(id).hidden = m !== 'play';
+  ads.banner(['title', 'howto', 'result', 'pause'].includes(m)); // 遊んでいる間はバナーを出さない
+}
+// 全画面広告をはさんでから進む（ウェブ版ではすぐ進む）
+let waiting = false, agains = 0;
+async function afterAd(next, on = true) {
+  if (waiting) return; waiting = true; audio.unlock();
+  if (on) await ads.interstitial();
+  waiting = false; next();
+}
+// ---- 一時停止 ---- 再開するときは 3・2・1 と数える
+let hold = 0, holdShown = 0;
+const countIn = () => { show('play'); hold = C.resume.count; holdShown = 0; last = 0; };
+function pause() { if (mode === 'play' && run.state === 'run') show('pause'); }
+$('stop').onclick = pause; $('resume').onclick = () => afterAd(countIn);
+// ---- 広告を見て、少し手前から続ける ---- 安全な所を通るたびに、そのときの様子を控えておく
+let saves = [], conts = 0, offerT = 0;
+function remember() {
+  if (!isApp || run.state !== 'run' || run.inWall || run.fold > 0 || run.inStation || run.tilt > 0 || run.s - (saves.at(-1)?.s || 0) < 40) return;
+  saves.push(structuredClone(run));
+}
+const canContinue = () => run.state === 'over' && conts < C.ads.continues && ads.rewardReady;
+function offer() { offerT = C.ads.offer; $('c-ad').textContent = t('contAd', { n: C.ads.continues - conts }); show('cont'); }
+$('c-end').onclick = finish;
+$('c-ad').onclick = async () => {
+  if (waiting) return; waiting = true; offerT = Infinity;
+  const ok = await ads.rewarded(); waiting = false;
+  if (!ok) { finish(); return; }
+  while (saves.length && saves.at(-1).s > run.s - C.resume.back) saves.pop();
+  const back = saves.at(-1); conts++;
+  run = back ? structuredClone(back) : createRun(C, stage);
+  run.wasHeld = false; run.chase = Math.min(run.chase, run.s - TAIL - C.resume.gap); run.gap = run.s - TAIL - run.chase;
+  world.setRun(run); calm(); countIn();
+};
+// 前の場面の揺れや表示を消す
+function calm() {
+  fx.clear(); trauma = stop = white = kick = kickV = fovKick = goalT = dropT = red = bellT = timingT = cineT = hornT = lean = look2 = lookUp = 0; clackAt = run.s;
+  $('pop').classList.remove('go'); $('timing').classList.remove('on'); $('hud').classList.remove('cine', 'fever');
 }
 function begin() {
   document.activeElement?.blur();
-  audio.unlock(); reset();
-  trauma = stop = white = kick = kickV = fovKick = clackAt = goalT = dropT = red = bellT = timingT = cineT = hornT = birdT = lean = look2 = 0;
-  $('pop').classList.remove('go'); $('timing').classList.remove('on');
-  $('hud').classList.remove('cine', 'fever');
+  audio.unlock(); reset(); calm(); birdT = hold = conts = 0; saves = [];
   show('play'); audio.horn(); pop(nameOfStage(stage), '', t('mission'));
 }
 const MAN = '<svg viewBox="0 0 22 28"><circle cx="11" cy="19.500" r="8" fill="#fff"/><circle cx="11" cy="8.500" r="6" fill="#fff"/><path d="M5.500 6a5.500 5 0 0 1 11 0z" fill="#c5281f"/><circle cx="9" cy="8.500" r="1" fill="#14161a"/><circle cx="13" cy="8.500" r="1" fill="#14161a"/><path d="m11 10 4 1-4 1z" fill="#e2721f"/></svg>';
@@ -160,6 +196,7 @@ function finish() {
   $('r-time').textContent = ok ? `${Math.floor(c / 3600)}:${two(Math.floor(c / 60) % 60)}:${two(c % 60)}` : `${far.toLocaleString('en')} m`;
   $('r-men').textContent = run.snowmen; $('men').innerHTML = MAN.repeat(Math.min(28, run.snowmen));
   $('r-snow').textContent = tons(run.tons); $('r-left').textContent = tons(run.left);
+  $('r-conts').parentElement.hidden = !conts; $('r-conts').textContent = conts;
   $('r-perfect').textContent = `${run.perfect} / ${run.marks.length}`;
   $('r-day').textContent = nameOfStage(stage);
   cleared = ok && stage < LAST; if (cleared && stage === open) memo.set('open', open = stage + 1);
@@ -172,13 +209,14 @@ const pick = (n) => {
   stage = Math.min(open, Math.max(1, n)); $('stages').hidden = open < 2; $('st-n').textContent = nameOfStage(stage); $('st-rank').textContent = memo.get('rank.s' + stage) || '';
   $('st-prev').disabled = stage < 2; $('st-next').disabled = stage >= open;
 };
-$('start').onclick = begin; $('again').onclick = () => { if (cleared) stage++; cleared = false; begin(); };
+$('start').onclick = () => afterAd(begin);
+$('again').onclick = () => afterAd(() => { if (cleared) stage++; cleared = false; begin(); }, ++agains % C.ads.againEvery === 0);
 $('st-prev').onclick = () => { pick(stage - 1); reset(); }; $('st-next').onclick = () => { pick(stage + 1); reset(); };
-$('how').onclick = () => show('howto'); $('close').onclick = () => show('title');
-$('home').onclick = () => { if (cleared) stage++; cleared = false; pick(stage); reset(); show('title'); };
+$('how').onclick = () => show('howto'); $('close').onclick = () => afterAd(() => show('title'));
+$('home').onclick = $('p-home').onclick = () => afterAd(() => { if (cleared) stage++; cleared = false; pick(stage); reset(); show('title'); });
 $('mute').onclick = () => { audio.mute(!audio.muted); $('mute').setAttribute('aria-pressed', audio.muted); };
 $('share').onclick = async () => {
-  const text = t('text', { p: Math.round(run.score).toLocaleString('en'), t: Math.round(run.tons), m: run.snowmen });
+  const text = t('text', { p: Math.round(run.score).toLocaleString('en'), t: Math.round(run.tons), m: run.snowmen }) + (conts ? ` (${t('conts')} ${conts})` : '');
   const url = isApp ? 'https://techgymjp.github.io/russell/' : location.origin + location.pathname;
   if (await shareApp(text, url)) return;
   if (navigator.share) {
@@ -192,8 +230,13 @@ let loaded = false;
 const startLabel = (p) => { $('start').textContent = loaded ? t('start') : `${t('loading')} ${Math.round(p * 100)}%`; };
 $('lang').onchange = (e) => { setLang(e.target.value); startLabel(0); pick(stage); };
 
-// アプリの「戻る」：遊んでいる途中ならタイトルへ、タイトルなら終了
-onBack(() => { if (mode === 'title') exitApp(); else if (mode === 'howto') show('title'); else $('home').onclick(); });
+// アプリの「戻る」：遊んでいる途中なら一時停止、タイトルと結果の画面なら終了
+onBack(() => {
+  if (ads.showing || waiting) return;
+  if (mode === 'title' || mode === 'result') exitApp(); else if (mode === 'howto') $('close').onclick(); else if (mode === 'pause') $('resume').onclick(); else if (mode === 'cont') finish(); else pause();
+});
+// アプリのタイトルにだけ、版の番号・プライバシーポリシー・（必要な地域では）広告の設定を小さく出す
+if (isApp) { ads.banner(true); $('app-foot').hidden = false; $('ver').textContent = APP_VERSION; $('ad-set').onclick = ads.privacy; ads.started.then(() => { $('ad-set').hidden = !ads.needPrivacy; }); }
 
 // 終わりの場面は、画面をたたくと飛ばせる
 const skip = () => { if (mode === 'play' && (run.state === 'over' || run.state === 'goal') && cineT > .8) goalT = 0; };
@@ -211,12 +254,16 @@ function tick(now) {
 
   // ぶつかった瞬間だけ時間がほぼ止まる
   const g = stop > 0 ? dt * .08 : dt; stop = Math.max(0, stop - dt); time += dt;
-  if (mode === 'play') {
+  if (mode === 'cont' && (offerT -= dt) <= 0) finish();
+  if (mode === 'play' && hold > 0) {
+    const n = Math.ceil(hold); if (n !== holdShown) { holdShown = n; pop(String(n)); } if ((hold -= dt) <= 0) $('pop').classList.remove('go');
+  } else if (mode === 'play') {
+    remember();
     for (let left = g; left > 1e-6; left -= 1 / 120) step(run, C, held(), Math.min(left, 1 / 120), on);
-    if ((run.state === 'goal' || run.state === 'over') && (goalT -= dt) <= 0) finish();
+    if ((run.state === 'goal' || run.state === 'over') && (goalT -= dt) <= 0) canContinue() ? offer() : finish();
   }
   const playing = mode === 'play', cine = playing && (run.state === 'goal' || run.state === 'over'), v = playing ? Math.abs(run.v) : 0, sp = v * KMH / C.run.maxSpeed, w = playing && run.inWall;
-  if (playing && run.fold < .5 && !(run.marks[run.passed]?.start <= run.s) && run.state !== 'back' && run.s >= run.far - .01) fx.stream(run.s, v, w ? w.depth : run.inStation ? run.inStation.depth : C.snow.trackDepth, !!w, g);
+  if (playing && hold <= 0 && run.fold < .5 && !(run.marks[run.passed]?.start <= run.s) && run.state !== 'back' && run.s >= run.far - .01) fx.stream(run.s, v, w ? w.depth : run.inStation ? run.inStation.depth : C.snow.trackDepth, !!w, g);
   const back = cine ? run.s - 90 : run.s;
   // 夜明け：走るほど朝に近づき、最後の壁を抜けると日が昇る
   const want = !playing ? 0 : run.broken === run.walls.length ? 1 : .42 * Math.pow(run.s / run.goal, 1.5);
@@ -356,6 +403,7 @@ $('lang').value = lang; startLabel(0);
 resize(); requestAnimationFrame(tick);
 try { await audio.load(startLabel); } catch (e) { console.warn('音の準備に失敗。音なしで続けます', e); }
 world.update(0, 0, 0); world.setRun(run); camera.position.set(0, C.camera.height, C.camera.back); camera.lookAt(0, 1.7, -13); measure();
-open = Math.min(LAST, Math.max(1, +memo.get('open') || 1, +new URLSearchParams(location.search).get('stage') || 1)); pick(open); // ?stage=10 で全ステージを開いて確かめられる
- reset();
+open = Math.min(LAST, Math.max(1, +memo.get('open') || 1));
+open = Math.min(LAST, Math.max(open, +new URLSearchParams(location.search).get('stage') || 1)); // ?stage=10 で全ステージを開いて確かめられる @web-only
+pick(open); reset();
 loaded = true; startLabel(1); $('start').disabled = false;

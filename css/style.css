@@ -88,7 +88,7 @@ html:lang(ru) h1{font-size:clamp(28px,9.6vw,44px)}
 #result{gap:10px}#result dl div{padding:6px 0}#result dd{font-size:24px}#result dl .big dd{font-size:44px;line-height:1.1}
 #result .sub{min-height:46px}
 #hud.cine>:not(#pop),.cine~.pedal,.cine~.icon{visibility:hidden}
-@media(max-height:680px){#limit{bottom:254px;width:50px;height:50px;border-width:6px;line-height:38px;font-size:21px}#chase{bottom:136px}#chase b{font-size:26px}#result dd{font-size:20px}#result dl .big dd{font-size:32px}#result h2{font-size:24px}#men svg{width:16px;height:20px}#result dl div{padding:3px 0}#result dl{margin:0}#result .main{min-height:50px}}
+@media(max-height:680px){#limit{bottom:254px;width:50px;height:50px;border-width:6px;line-height:38px;font-size:21px}#chase{bottom:calc(env(safe-area-inset-bottom) + 156px)}#chase b{font-size:26px}#result dd{font-size:20px}#result dl .big dd{font-size:32px}#result h2{font-size:24px}#men svg{width:16px;height:20px}#result dl div{padding:3px 0}#result dl{margin:0}#result .main{min-height:50px}}
 #pop.long b{font-size:clamp(22px,7vw,32px);text-wrap:balance}
 #pop.long.go{animation-duration:2.4s}
 #r-title{font-size:clamp(22px,7.2vw,30px);text-wrap:balance}
@@ -110,3 +110,13 @@ li.key{color:#ffd35a;font-weight:700}
 #grade[hidden]{display:none}#grade svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}#grade.down svg{transform:scaleY(-1)}
 @media(max-height:680px){#grade{bottom:204px;font-size:15px}}
 #stages b{flex:1;align-self:stretch;display:flex;align-items:center;justify-content:center;gap:8px;margin:0 6px;border-radius:12px;background:#14224fcc}
+#stop{right:auto;left:14px}
+.screen{bottom:var(--banner-h,0px)}
+#app-foot{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;font-size:12px;color:#c9d6f5;text-shadow:0 1px 3px #14224f}#app-foot[hidden]{display:none}#app-foot a,#app-foot button{color:inherit;font-size:12px;background:none;text-decoration:underline;padding:2px 0}
+#c-ad{height:auto;min-height:64px;padding:12px 16px;font-size:19px;line-height:1.35}
+#result dl div[hidden]{display:none}
+#app-foot{align-self:center;background:#14224fcc;border-radius:10px;padding:4px 12px}
+.page>*{flex-shrink:0}
+#c-ad{text-wrap:balance;word-break:auto-phrase}
+/* バナー広告が出ているときは、上下の余白を詰める */
+.ad .screen{padding-top:calc(env(safe-area-inset-top) + 20px);padding-bottom:14px}.ad #title{padding-top:calc(env(safe-area-inset-top) + 6vh)}.ad #result{gap:8px}.ad #result dl{margin:0}.ad #result dl div{padding:3px 0}
