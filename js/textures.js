@@ -141,6 +141,13 @@ export function road() {
     o[0] = 196 - 142 * k + n; o[1] = 206 - 148 * k + n; o[2] = 226 - 162 * k + n;
   }), { repeat: true });
 }
+// 古い板張り
+export function planks() {
+  return tex(pixels(256, 256, (x, y, o) => {
+    const b = Math.floor(y / 32), g = fbm(x / 90 + b * 7, y / 3, 3), e = y % 32 < 2 ? .45 : 1, k = e * (.72 + .5 * g + .12 * rnd(b + 3)) * 235;
+    o[0] = Math.min(255, k); o[1] = Math.min(255, k * .985); o[2] = Math.min(255, k * .96);
+  }), { repeat: true });
+}
 // たたむ合図の帯
 export function chevron() {
   const t = tex(draw(64, 64, (g) => {

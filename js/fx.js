@@ -106,6 +106,10 @@ export function createFx(scene, Q) {
       while (carry > 1) { carry--; jet(-s, v, inWall ? depth : depth * .8); }
       if (inWall) { carryC += dt * flow * S.chunks * M * 1.1; while (carryC > 1) { carryC--; lump(-s, v, depth); } }
     },
+    // 人にかかった雪・払い落とした雪
+    poof(x, y, s, big) {
+      for (let i = 0; i < (big ? 9 : 6); i++) emit(i % 3 === 2 ? 1 : 0, x + R(-.4, .4), y + R(.2, 1.6), -s + R(-.4, .4), R(-2.2, 2.2), R(.5, 4), R(-2, 2), R(.5, 1), i % 3 === 2 ? .1 : R(.6, 1.1), 5);
+    },
     // 引っかかったときの火花
     sparks(s, v, n) {
       for (let i = 0; i < n; i++) { const d = Math.random() < .5 ? -1 : 1; emit(2, d * R(1.2, 3.2), R(.4, 1), -s + R(0, 6), d * R(1, 12), R(3, 15), -v * R(.2, 1), R(.35, .95), R(.09, .22), 22); }

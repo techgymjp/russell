@@ -2,30 +2,46 @@
 export const KMH = 3.6;
 const HALF_WIDTH = 1.8, SNOW_DENSITY = 0.3; // 雪をかく幅の半分(m)、雪の重さ(トン/m³)
 
+export const TAIL = 18; // 先頭から最後尾まで (m)
 const SAFE = 0.6; // これ以上たたんでいれば引っかからない
 
 export function createRun(C) {
   let at = 0;
-  const walls = [], marks = [], order = [];
+  const walls = [], marks = [], stations = [], order = [];
   C.course.forEach((c, i) => {
     const start = at + c.gap;
     at = start + c.length;
     // front: まだ残っている雪の手前の端（途中で止まると、掘った分だけ奥へ進む）
     const o = { i, type: c.type, start, end: at, front: start, depth: c.depth || 0, length: c.length, done: false };
-    order.push(o); (c.type === 'wall' ? walls : marks).push(o);
+    order.push(o); (c.type === 'wall' ? walls : c.type === 'station' ? stations : marks).push(o);
+    if (c.type === 'station') {
+      o.hits = 0; o.people = [];
+      for (let k = 0; k < c.people; k++) { // s:場所 x:線路からの距離（左右交互） hit:雪だるまになったか
+        const j = (k * 0.618 + i * 0.37) % 1;
+        o.people.push({ s: start + 5 + (c.length - 10) * (k + 0.3 + j * 0.4) / c.people, x: (k % 2 ? 1 : -1) * (5 + j * 2.2), hit: false, passed: false });
+      }
+    }
   });
   return {
     s: 0, far: 0, v: C.run.startSpeed / KMH, top: 0, broken: 0, retries: 0,
     tons: 0, left: 0, score: 0, combo: 1, perfect: 0, passed: 0,   // 飛ばした雪、残雪、得点、倍率
     fold: 0, wasHeld: false, pressS: -1e9, pressV: 1, pressT: 9, late: null,
-    walls, marks, order, goal: at + C.goalAfter, inWall: null, state: 'run', timer: 0, backTo: 0,
+    stationAt: 0, snowmen: 0, time: 0, chase: -C.firstTrain.start, gap: C.firstTrain.start,
+    walls, marks, stations, order, goal: at + C.goalAfter, inWall: null, state: 'run', timer: 0, backTo: 0,
   };
 }
 
 // 1コマ進める。input = { go: 加速, fold: たたむ }。起きたことは on.～ で知らせる
-// state: run=走行中 stuck=壁で停止 back=自動で後退中 goal=ゴール後
+// state: run=走行中 stuck=壁で停止 back=自動で後退中 goal=ゴール後 over=始発に追いつかれた
 export function step(r, C, input, dt, on) {
   const F = C.fold;
+  if (r.state === 'over') { r.v = Math.max(0, r.v - 9 * dt); r.s += r.v * dt; return; }
+  if (r.state !== 'goal') {
+    r.time += dt;
+    if (r.time > C.firstTrain.delay) r.chase += C.firstTrain.speed / KMH * dt;
+    r.gap = r.s - TAIL - r.chase;
+    if (r.gap <= 3) { r.gap = 0; r.state = 'over'; r.v = Math.max(0, r.v); r.inWall = null; on.over(); return; }
+  }
   if (input.fold !== r.wasHeld) {
     r.wasHeld = input.fold; on.fold(input.fold);
     if (input.fold) {
@@ -63,6 +79,10 @@ export function step(r, C, input, dt, on) {
     r.v *= Math.max(0.2, 1 - C.snow.hitLoss * next.depth);
     on.hit(next, before);
   }
+  // 駅：線路に雪がたまっている。先頭が通った瞬間に、人へ雪が届くかを決める
+  const st = r.stations[r.stationAt], inSt = st && r.s >= st.start ? st : null;
+  r.inStation = inSt;
+  if (inSt && open) r.v = Math.max(Math.min(r.v, 4), r.v - C.station.drag * C.snow.resist * inSt.depth * dt);
   let dx = r.v * dt;
   const w = r.inWall;
   if (w) {
@@ -72,6 +92,23 @@ export function step(r, C, input, dt, on) {
   }
   r.s += dx;
   r.top = Math.max(r.top, r.v);
+
+  if (inSt) {
+    for (const p of inSt.people) {
+      if (p.passed || r.s < p.s) continue;
+      p.passed = true;
+      if (open && r.v * KMH > C.station.safeSpeed + (Math.abs(p.x) - 5) * C.station.reach) {
+        p.hit = true; inSt.hits++; r.snowmen++; r.score = Math.max(0, r.score - C.station.penalty); on.snowman(inSt, p);
+      }
+    }
+    if (!open) inSt.folded = true;
+    if (r.s >= inSt.end) {
+      inSt.done = true; r.stationAt++;
+      const quiet = !inSt.hits && !inSt.folded; // 雪をかきながら、だれにもかけなかった
+      if (quiet) r.combo = Math.min(F.maxCombo, r.combo + 1);
+      on.station(inSt, quiet);
+    }
+  }
 
   // 踏切・ポイント
   const m = r.marks[r.passed];
@@ -98,7 +135,7 @@ export function step(r, C, input, dt, on) {
   }
 
   if (r.s > r.far) { // 初めて通る所の雪だけ数える。踏切とポイントの上は数えない
-    const t = (w ? w.depth : C.snow.trackDepth) * HALF_WIDTH * 2 * SNOW_DENSITY * (r.s - r.far);
+    const t = (w ? w.depth : inSt ? inSt.depth : C.snow.trackDepth) * HALF_WIDTH * 2 * SNOW_DENSITY * (r.s - r.far);
     if (!inside) { if (open) { r.tons += t; r.score += t * r.combo; } else r.left += t; }
     r.far = r.s;
   }

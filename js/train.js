@@ -32,8 +32,8 @@ const rail = (x, y, z0, z1, color, posts = 4) => {
   return a;
 };
 
-export function buildTrain(grime, env) {
-  const K = '#1c1e22', K2 = '#2c3036', R = '#a81e17', R2 = '#751511', Y = '#e0a010', G = '#5b616b', W = '#d9cdb4', STEEL = '#777e88';
+// 粉雪をかぶった鉄の材質
+export function metal(grime, env) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: grime, roughnessMap: grime, roughness: .75, metalness: .32, envMap: env, envMapIntensity: .9, side: THREE.DoubleSide });
   // 上を向いた面に粉雪を積もらせる
   mat.onBeforeCompile = (s) => {
@@ -48,6 +48,11 @@ export function buildTrain(grime, env) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1., sn);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - sn;');
   };
+  return mat;
+}
+
+export function buildTrain(mat) {
+  const K = '#1c1e22', K2 = '#2c3036', R = '#a81e17', R2 = '#751511', Y = '#e0a010', G = '#5b616b', W = '#d9cdb4', STEEL = '#777e88';
   const p = [];
   // ---- ラッセル車 ----
   p.push(box(2.3, .5, 6.9, '#101114', 0, .6, 5.7), body(2.7, 2.0, 5.3, .55, K, 0, .85, 3.35));
@@ -121,3 +126,37 @@ export function buildTrain(grime, env) {
   group.userData.setFold(0);
   return group;
 }
+
+// ---- 架空の始発列車（3両）---- 先頭が z=0、後ろが +z
+export function buildFirstTrain(mat) {
+  const CR = '#d8cfb8', GR = '#1f5a48', D = '#15171b', L = 15, p = [], lit = [];
+  for (let c = 0; c < 3; c++) {
+    const z = c * (L + .7) + .3;
+    p.push(body(2.75, 2.75, L, .5, CR, 0, .95, z), box(2.86, .75, L - .1, GR, 0, 1.45, z + L / 2), box(2.86, .1, L - .1, GR, 0, 3.12, z + L / 2), box(2.3, .55, L - .6, D, 0, .6, z + L / 2));
+    for (let i = 0; i < 3; i++) p.push(box(1.5, .28, 2.2, '#8a8f98', 0, 3.8, z + 3 + i * 4.4));
+    for (const x of [-1, 1]) for (let i = 0; i < 6; i++) lit.push(box(.03, .8, 1.5, i % 3 === 1 ? '#ffdf9e' : '#ffd080', x * 1.425, 2.45, z + 1.6 + i * 2.35));
+    if (c) p.push(box(1.5, 2.2, .8, D, 0, 2.0, z - .4));
+  }
+  p.push(box(2.3, 1.05, .1, '#0d1420', 0, 2.6, .27), box(2.5, .5, .12, GR, 0, 1.45, .26), box(1.9, .5, .5, '#2a2e35', 0, .55, .3));
+  for (const x of [-1, 1]) { lit.push(cyl(.17, .05, '#fff6dc', x * .95, 1.75, .2, Math.PI / 2, 0, 0, .17, 14)); p.push(cyl(.05, 1, D, x * .5, 2.6, .2, 0, 0, x * .5, .05, 5)); }
+  lit.push(cyl(.15, .05, '#fff6dc', 0, 3.45, .22, Math.PI / 2, 0, 0, .15, 14), box(1.0, .2, .03, '#ffb84d', 0, 3.18, .2));
+  const g = new THREE.Group(), m = new THREE.Mesh(merge(p), mat); m.castShadow = m.receiveShadow = true;
+  g.add(m, new THREE.Mesh(merge(lit), new THREE.MeshBasicMaterial({ vertexColors: true }))); return g;
+}
+
+// ---- 人と雪だるま ---- 足元が y=0、正面が -z
+const ball = (r, color, x, y, z, sx = 1, sy = 1, sz = 1) => ({ g: new THREE.SphereGeometry(r, 14, 10), color, p: [x, y, z], s: [sx, sy, sz] });
+export const PERSON = {
+  coat: () => merge([cyl(.27, .72, '#fff', 0, 1.02, 0, 0, 0, 0, .19, 12), ball(.2, '#fff', 0, 1.38, 0, 1.12, .55, .85), cyl(.075, .58, '#fff', -.26, 1.12, -.02, 0, 0, -.14, .07, 8)]),
+  arm: () => merge([cyl(.07, .5, '#fff', 0, .25, 0, 0, 0, 0, .065, 8)]),   // 根元が原点。上へ伸びる
+  rest: () => merge([cyl(.075, .68, '#23262e', -.1, .34, 0, 0, 0, 0, .085, 8), cyl(.075, .68, '#23262e', .1, .34, 0, 0, 0, 0, .085, 8), ball(.09, '#17181c', -.1, .06, -.05, 1, .6, 1.6), ball(.09, '#17181c', .1, .06, -.05, 1, .6, 1.6),
+    ball(.125, '#d9a583', 0, 1.6, 0, .92, 1.08, .95), cyl(.13, .1, '#8f2f2a', 0, 1.46, 0, 0, 0, 0, .12, 12), ball(.14, '#2b2f3d', 0, 1.67, .012, 1, .85, 1.02), ball(.045, '#dfe5ee', 0, 1.82, .01),
+    ball(.016, '#1a1412', -.045, 1.62, -.118), ball(.016, '#1a1412', .045, 1.62, -.118), box(.07, .012, .01, '#7a3a2c', 0, 1.55, -.115)]),
+  snowman: () => {
+    const lump = (r, y, k) => { const g = new THREE.SphereGeometry(r, 22, 16), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const a = Math.sin(P.getX(i) * 19 + k) * Math.cos(P.getY(i) * 17 + P.getZ(i) * 13); P.setXYZ(i, P.getX(i) * (1 + a * .035), P.getY(i) * (.93 + a * .02), P.getZ(i) * (1 + a * .035)); } g.computeVertexNormals(); return { g, color: '#f2f6ff', p: [0, y, 0] }; };
+    const p = [lump(.52, .45, 1), lump(.37, 1.18, 4), ball(.14, '#2b2f3d', 0, 1.56, .02, 1.25, .7, 1.25), ball(.05, '#dfe5ee', 0, 1.68, .02), cyl(.055, .3, '#e2721f', 0, 1.16, -.47, -Math.PI / 2, 0, 0, .008, 8)];
+    for (const x of [-1, 1]) p.push(ball(.045, '#14161a', x * .13, 1.29, -.33), cyl(.018, .55, '#4a3527', x * .68, .85, 0, 0, 0, -x * 1.05, .012, 5), cyl(.012, .16, '#4a3527', x * .88, .99, 0, 0, 0, x * .1, .01, 5));
+    for (let i = -2; i < 3; i++) p.push(ball(.022, '#14161a', i * .06, 1.03 + i * i * .012, -.36)); for (const y of [.4, .6]) p.push(ball(.04, '#14161a', 0, y, -.52));
+    p.push(cyl(.3, .1, '#a32a22', 0, .88, 0, 0, 0, 0, .3, 16), box(.1, .34, .05, '#a32a22', .14, .7, -.42, -.15)); return merge(p);
+  },
+};

@@ -53,6 +53,8 @@ const RECIPES = {
     let y = 0; for (const [f, d] of [[187, 5], [431, 7], [743, 6], [1130, 9], [1787, 12], [2630, 16]]) y += Math.sin(TAU * f * t + f) * Math.exp(-t * d);
     const n = noise(); return Math.tanh(y * .8) + (n - lp(s, 'a', n, 1600, sr)) * .7 * Math.exp(-t * 10) + Math.tanh(3 * Math.sin(TAU * 62 * t)) * .8 * Math.exp(-t * 9);
   }],
+  // 雪だるまになる音：ぽふっ
+  poff: [.4, (t, s, sr) => { s.p = (s.p || 0) + TAU * (150 + 330 * Math.exp(-t * 14)) / sr; return lp(s, 'a', noise(), 1100, sr) * 2.4 * Math.exp(-t * 14) + .8 * Math.sin(s.p) * Math.exp(-t * 16); }],
   // 見事：澄んだ鐘
   chime: [1.1, (t) => { let y = 0; for (const [f, at] of [[1047, 0], [1568, .07]]) { const u = t - at; if (u > 0) y += (Math.sin(TAU * f * u) + .3 * Math.sin(TAU * f * 2.76 * u) * Math.exp(-u * 9)) * Math.exp(-u * 4.5) * Math.min(1, u * 400); } return y; }],
   bell: [.42, (t) => (Math.sin(TAU * 700 * t) + .6 * Math.sin(TAU * 1180 * t) + .3 * Math.sin(TAU * 1893 * t)) * Math.exp(-t * 9) * Math.min(1, t * 500)],
@@ -114,10 +116,11 @@ export const audio = {
   out(depth) { this.play('out', V.breakout * Math.min(1, .35 + depth * .22), 1.15 - depth * .08); },
   clack(sp) { this.play('clack', V.clack * (.4 + sp * .6), .9 + Math.random() * .1); },
   clang() { this.play('clang', V.clang); },
+  poff(n) { this.play('poff', V.poff, .9 + (n % 6) * .09); },
   chime(combo) { this.play('chime', V.chime, 1 + (combo - 2) * .08); },
   bell(near) { this.play('bell', V.bell * near); },
   fold(on) { this.play('fold', V.fold, on ? 1.1 : .85); },
-  horn() { this.play('horn', V.horn); },
+  horn(vol = 1, rate = 1) { this.play('horn', V.horn * vol, rate); },
   sleep(on) { if (ctx && loops.wind) (on ? ctx.suspend() : ctx.resume()).catch(() => {}); },
   get muted() { return muted; },
   mute(on) { muted = on; if (out) out.gain.value = on ? 0 : V.master; },

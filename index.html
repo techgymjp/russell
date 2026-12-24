@@ -16,9 +16,12 @@
 
   <div id="hud" hidden>
     <div id="next"><span id="n-name"></span> <b id="n-depth" dir="ltr"></b><i><u id="n-bar"></u></i></div>
+    <div id="limit" dir="ltr" hidden></div>
+    <div id="chase"><span data-t="first"></span><b dir="ltr"><i id="gap">0</i> m</b></div>
     <div id="speed" dir="ltr"><b id="kmh">0</b><small>km/h</small></div>
     <div id="points" dir="ltr"><b id="score">0</b><em id="combo">×1</em></div>
     <div id="pop"><b id="pop-main"></b><small id="pop-sub"></small></div>
+    <div id="replay" hidden></div>
     <div id="timing" dir="ltr"><i class="ok"></i><i class="ng"></i><u></u></div>
   </div>
   <button id="accel" class="pedal" hidden><span data-t="accel"></span></button>
@@ -38,14 +41,17 @@
 
   <section id="howto" class="screen page" hidden>
     <h2 data-t="how"></h2>
-    <ul><li data-t="h1"></li><li data-t="h2"></li><li data-t="h3"></li><li data-t="h4"></li><li data-t="h5"></li><li data-t="h6"></li><li class="pc" data-t="pc"></li></ul>
+    <ul><li data-t="h1"></li><li data-t="h2"></li><li data-t="h3"></li><li data-t="h4"></li><li data-t="h5"></li><li data-t="h6"></li><li data-t="h7"></li><li data-t="h8"></li><li class="pc" data-t="pc"></li></ul>
     <button id="close" class="main" data-t="close"></button>
   </section>
 
   <section id="result" class="screen page" hidden>
-    <h2 data-t="clear"></h2>
+    <h2 id="r-title"></h2>
+    <div id="men" aria-hidden="true"></div>
     <dl>
-      <div class="big"><dt data-t="score"></dt><dd id="r-score"></dd></div>
+      <div class="big"><dt><span data-t="score"></span><small id="r-best"></small></dt><dd><em id="r-rank"></em><span id="r-score"></span></dd></div>
+      <div><dt data-t="arrive"></dt><dd id="r-time" dir="ltr"></dd></div>
+      <div><dt data-t="snowmen"></dt><dd id="r-men"></dd></div>
       <div><dt data-t="snow"></dt><dd id="r-snow"></dd></div>
       <div><dt data-t="left"></dt><dd id="r-left"></dd></div>
       <div><dt data-t="perfect"></dt><dd id="r-perfect" dir="ltr"></dd></div>

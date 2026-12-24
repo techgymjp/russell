@@ -1,7 +1,7 @@
 // 進行・入力・カメラ・画面表示
 import * as THREE from '../vendor/three.module.min.js';
 import { CONFIG as C } from './config.js';
-import { KMH, createRun, step } from './physics.js';
+import { KMH, TAIL, createRun, step } from './physics.js';
 import { createWorld } from './world.js';
 import { createFx } from './fx.js';
 import { audio } from './audio.js';
@@ -34,11 +34,11 @@ function resize() {
 addEventListener('resize', resize);
 
 // ---- 手ごたえ ----
-let trauma = 0, stop = 0, white = 0, kick = 0, kickV = 0, fovKick = 0, clackAt = 0, goalT = 0, dropT = 0, red = 0, bellT = 0, timingT = 0;
+let trauma = 0, stop = 0, white = 0, kick = 0, kickV = 0, fovKick = 0, clackAt = 0, goalT = 0, dropT = 0, red = 0, bellT = 0, timingT = 0, cineS = 0, cineT = 0, replaySt = null, replayT = 0, hornT = 0;
 const buzz = (ms) => { if (SH.vibrate && navigator.vibrate) navigator.vibrate(ms); };
 function pop(text, cls = '', sub = '') {
   const e = $('pop'); $('pop-main').textContent = text; $('pop-sub').textContent = sub;
-  e.className = cls; void e.offsetWidth; e.classList.add('go');
+  e.className = cls + (text.length > 11 ? ' long' : ''); void e.offsetWidth; e.classList.add('go');
 }
 // たたんだ位置を帯の上に示す。metres: 踏切の何m手前で押したか（マイナスは過ぎてから）
 function timing(metres) {
@@ -73,7 +73,16 @@ const on = {
   },
   stuck() { trauma = Math.min(1, trauma + .3); audio.play('hit', .45 * C.sound.hit, .8); },
   retry() { audio.horn(); },
-  goal() { goalT = 2.2; audio.horn(); },
+  goal() { goalT = 5; cineS = run.s + 62; cineT = 0; audio.horn(); buzz(40); pop(t('clear'), 'good'); },
+  snowman(st, p) {
+    world.hit(p); fx.poof(p.x, world.TOP, p.s, true); audio.poff(st.hits); buzz(12);
+    pop(`${t('snowmen')} ×${st.hits}`, 'bad', `−${st.hits * C.station.penalty}`);
+  },
+  station(st, quiet) {
+    if (quiet) { audio.chime(run.combo); pop(t('quiet'), 'good'); }
+    replaySt = st; replayT = -1;
+  },
+  over() { goalT = 4.2; cineT = 0; trauma = Math.min(1, trauma + .35); audio.horn(1.6, .84); audio.horn(1.2, .8); buzz([200, 80, 200]); pop(t('overT'), 'bad'); },
 };
 
 // ---- 入力 ---- 左下=加速、右下=たたむ。2本の指で同時に押せる
@@ -103,13 +112,25 @@ function show(m) {
 function begin() {
   document.activeElement?.blur();
   audio.unlock(); reset();
-  trauma = stop = white = kick = kickV = fovKick = clackAt = goalT = dropT = red = bellT = timingT = 0;
+  trauma = stop = white = kick = kickV = fovKick = clackAt = goalT = dropT = red = bellT = timingT = cineT = replayT = hornT = 0; replaySt = null;
   $('pop').classList.remove('go'); $('timing').classList.remove('on');
-  show('play'); audio.horn();
+  $('hud').classList.remove('cine'); $('replay').hidden = true;
+  show('play'); audio.horn(); pop(t('mission'));
 }
+const MAN = '<svg viewBox="0 0 22 28"><circle cx="11" cy="19.500" r="8" fill="#fff"/><circle cx="11" cy="8.500" r="6" fill="#fff"/><path d="M5.500 6a5.500 5 0 0 1 11 0z" fill="#c5281f"/><circle cx="9" cy="8.500" r="1" fill="#14161a"/><circle cx="13" cy="8.500" r="1" fill="#14161a"/><path d="m11 10 4 1-4 1z" fill="#e2721f"/></svg>';
+const bestScore = () => { try { return +localStorage.getItem('russell.best') || 0; } catch { return 0; } };
+const saveBest = (v) => { try { localStorage.setItem('russell.best', v); } catch { /* 保存できなくても遊べる */ } };
 function finish() {
   const tons = (x) => `${Math.round(x).toLocaleString('en')} ${t('t')}`;
-  $('r-score').textContent = Math.round(run.score).toLocaleString('en');
+  const ok = run.state === 'goal', score = Math.round(run.score), R = C.rank, best = bestScore();
+  $('r-title').textContent = t(ok ? 'clear' : 'overT');
+  $('r-score').textContent = score.toLocaleString('en');
+  $('r-rank').textContent = !ok ? '–' : score >= R.S ? 'S' : score >= R.A ? 'A' : score >= R.B ? 'B' : 'C';
+  const fresh = ok && score > best; if (fresh) saveBest(score);
+  $('r-best').className = fresh ? 'new' : ''; $('r-best').textContent = fresh ? t('newBest') : best ? `${t('best')} ${best.toLocaleString('en')}` : '';
+  const c = Math.round(C.firstTrain.clock + run.time), two = (x) => String(x).padStart(2, '0');
+  $('r-time').textContent = ok ? `${Math.floor(c / 3600)}:${two(Math.floor(c / 60) % 60)}:${two(c % 60)}` : '–';
+  $('r-men').textContent = run.snowmen; $('men').innerHTML = MAN.repeat(run.snowmen);
   $('r-snow').textContent = tons(run.tons); $('r-left').textContent = tons(run.left);
   $('r-perfect').textContent = `${run.perfect} / ${run.marks.length}`;
   $('share').textContent = t('share');
@@ -120,7 +141,7 @@ $('how').onclick = () => show('howto'); $('close').onclick = () => show('title')
 $('home').onclick = () => { reset(); show('title'); };
 $('mute').onclick = () => { audio.mute(!audio.muted); $('mute').setAttribute('aria-pressed', audio.muted); };
 $('share').onclick = async () => {
-  const text = t('text', { p: Math.round(run.score).toLocaleString('en'), t: Math.round(run.tons), n: run.perfect });
+  const text = t('text', { p: Math.round(run.score).toLocaleString('en'), t: Math.round(run.tons), m: run.snowmen });
   const url = location.origin + location.pathname;
   if (navigator.share) {
     try { await navigator.share({ text, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
@@ -141,17 +162,22 @@ function tick(now) {
   if (mode !== 'play' && now - last < 30) return;     // メニュー中は描画を控える
   const real = last ? (now - last) / 1000 : 0; last = now;
   const dt = Math.min(real, .05);
-  if (mode === 'play') tune(real);
+  if (mode === 'play' && replayT <= 0) tune(real);
 
   // ぶつかった瞬間だけ時間がほぼ止まる
   const g = stop > 0 ? dt * .08 : dt; stop = Math.max(0, stop - dt); time += dt;
   if (mode === 'play') {
     for (let left = g; left > 1e-6; left -= 1 / 120) step(run, C, held(), Math.min(left, 1 / 120), on);
-    if (run.state === 'goal' && (goalT -= dt) <= 0) finish();
+    if ((run.state === 'goal' || run.state === 'over') && (goalT -= dt) <= 0) finish();
   }
-  const playing = mode === 'play', v = playing ? Math.abs(run.v) : 0, sp = v * KMH / C.run.maxSpeed, w = playing && run.inWall;
-  if (playing && run.fold < .5 && !(run.marks[run.passed]?.start <= run.s) && run.state !== 'back' && run.s >= run.far - .01) fx.stream(run.s, v, w ? w.depth : C.snow.trackDepth, !!w, g);
-  world.update(run.s, run.far, dt); fx.update(g, run.s);
+  const playing = mode === 'play', cine = playing && (run.state === 'goal' || run.state === 'over'), v = playing ? Math.abs(run.v) : 0, sp = v * KMH / C.run.maxSpeed, w = playing && run.inWall;
+  if (playing && run.fold < .5 && !(run.marks[run.passed]?.start <= run.s) && run.state !== 'back' && run.s >= run.far - .01) fx.stream(run.s, v, w ? w.depth : run.inStation ? run.inStation.depth : C.snow.trackDepth, !!w, g);
+  if (playing && replaySt && replayT < 0 && run.s > replaySt.end + TAIL) { // 駅を抜けたら、ホームの様子を映す
+    replayT = C.station.replay ? 3.4 : 0; world.shakeOff(replaySt);
+  }
+  if (replaySt && replayT > 0) for (const p of replaySt.people) if (p.shake && !p.off && world.time > p.shake) { p.off = true; fx.poof(p.x, world.TOP, p.s, false); }
+  const back = replayT > 0 ? replaySt.start - 8 : cine ? run.s - 90 : run.s;
+  world.update(run.s, run.far, dt, back); fx.update(g, run.s);
 
   // 揺れ
   if (w) trauma = Math.max(trauma, SH.grind * Math.min(1.5, .6 + w.depth * .28) * Math.min(1, .35 + sp));
@@ -165,7 +191,10 @@ function tick(now) {
   camera.position.set(K.side + n(47, 0) * a * .75, K.height + n(59, 1) * a * .65 - kick * .25 * shakeK, -run.s + K.back + pull - kick * shakeK);
   camera.lookAt(K.side * .3 + n(37, 3) * a * .5, 1.7 + n(43, 5) * a * .5, -run.s - 13);
   camera.rotateZ(n(31, 6) * a * .06);
-  const fov = K.fov + sp * 9 + fovKick * shakeK;
+  world.around.visible = cine;
+  if (cine) camera.position.setScalar(0), film(dt);
+  else if (world.first.visible) world.first.visible = false;
+  const fov = cine ? 58 : K.fov + sp * 9 + fovKick * shakeK;
   if (Math.abs(fov - camera.fov) > .02) { camera.fov = fov; camera.updateProjectionMatrix(); }
 
   // 雪で白くなる画面
@@ -182,7 +211,42 @@ function tick(now) {
   if (playing && run.v > 0 && run.s > clackAt) { clackAt = run.s + 25; audio.clack(sp); setTimeout(() => mode === 'play' && audio.clack(sp), Math.min(400, 2300 / Math.max(3, v))); }
 
   if (playing) hud(dt);
+  if (playing && !cine && run.gap < C.firstTrain.warn && (hornT -= dt) <= 0) { hornT = 2.6; audio.horn(.3 + .5 * (1 - run.gap / C.firstTrain.warn), .84); }
   renderer.render(scene, camera);
+  if (playing && replayT > 0) replay(dt);
+}
+// 終わりの場面：線路わきから、走り去るラッセル車と始発を見送る
+const look = new THREE.Vector3(), aim = new THREE.Vector3();
+function film(dt) {
+  $('replay').hidden = true; replayT = 0; $('hud').classList.add('cine'); cineT += dt; world.first.visible = true;
+  if (run.state === 'goal') {
+    camera.position.set(6.4, 2.5, -cineS);
+    const head = run.s - TAIL - 48; world.first.position.z = -head;           // 少し間をあけて始発が続く
+    const t2 = cineT < 2.3 ? run.s - 7 : head - 4;
+    aim.set(0, 1.9, -t2);
+    if (cineT > 2.5 && hornT > -50) { hornT = -99; audio.horn(1, .84); }
+  } else {
+    const tail = run.s - TAIL; run.chaseHead = Math.min(tail - 1.6, (run.chaseHead ?? tail - 26) + 30 * dt);
+    world.first.position.z = -run.chaseHead;
+    camera.position.set(10.5, 5.2, -(tail - 13)); aim.set(0, 1.6, -(tail + 1));
+  }
+  if (cineT <= dt * 1.5) look.copy(aim); else look.lerp(aim, 1 - Math.exp(-7 * dt));
+  camera.lookAt(look);
+}
+// 小さな画面：通り過ぎた駅のホーム
+const cam2 = new THREE.PerspectiveCamera(33, 1.45, .3, 400);
+function replay(dt) {
+  replayT -= dt; const el = $('replay'), st = replaySt;
+  if (replayT <= 0) { el.hidden = true; replaySt = null; return; }
+  const W = $('app').clientWidth, H = $('app').clientHeight, w = Math.round(Math.min(W * .56, 300)), h = Math.round(w / 1.45), x = 14, y = Math.round(H * .34);
+  el.hidden = false; Object.assign(el.style, { left: x - 4 + 'px', top: y - 4 + 'px', width: w + 8 + 'px', height: h + 8 + 'px' });
+  const T = 3.4 - replayT, near = Math.max(...st.people.map((p) => p.s));
+  const side = st.people.filter((p) => p.hit).reduce((a, p) => a + Math.sign(p.x), 0) < 0 ? -1 : 1; // 雪だるまの多い側
+  cam2.position.set(side * 1.5, 2.9, -(near + 6.2 - T * .5)); cam2.lookAt(side * 5.9, 1.6, -(near - 9));
+  const sm = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+  world.around.visible = true; renderer.setScissorTest(true); renderer.setViewport(x, H - y - h, w, h); renderer.setScissor(x, H - y - h, w, h);
+  renderer.render(scene, cam2);
+  world.around.visible = false; renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.shadowMap.autoUpdate = sm;
 }
 let nameOf = null, scoreShown = -1, comboShown = 0;
 function hud(dt) {
@@ -195,6 +259,9 @@ function hud(dt) {
   if (timingT > 0 && (timingT -= dt) <= 0) $('timing').classList.remove('on');
   const m = run.marks[run.passed], gap = m ? m.start - run.s : 1e9;
   $('fold').classList.toggle('now', gap <= C.fold.window && !h.fold);       // 今たたむ、の合図
+  $('gap').textContent = Math.max(0, Math.round(run.gap)); $('chase').classList.toggle('warn', run.gap < C.firstTrain.warn);
+  const st = run.stations[run.stationAt], close = st && st.start - run.s < 190; // 駅が近づいたら、守る速さを出す
+  $('limit').hidden = !close; $('speed').classList.toggle('over', !!close && k > C.station.safeSpeed && run.fold < .5);
   const o = run.order.find((x) => !x.done);
   $('next').hidden = !o; if (!o) return;
   if (o !== nameOf) { nameOf = o; $('n-name').textContent = t(o.type === 'wall' ? 'next' : o.type); }
@@ -215,4 +282,5 @@ function tune(real) {
 $('lang').value = lang; startLabel(0);
 resize(); requestAnimationFrame(tick);
 try { await audio.load(startLabel); } catch (e) { console.warn('音の準備に失敗。音なしで続けます', e); }
+$('limit').textContent = C.station.safeSpeed;
 loaded = true; startLabel(1); $('start').disabled = false;

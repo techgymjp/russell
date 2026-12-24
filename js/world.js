@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { CONFIG as C } from './config.js';
 import * as X from './textures.js';
-import { buildTrain, merge, box, cyl } from './train.js';
+import { buildTrain, buildFirstTrain, metal, PERSON, merge, box, cyl } from './train.js';
 const { rnd, noise, fbm, FOG } = X;
 
 const HALF = 1.9;                 // 線路の溝の半分の幅
@@ -42,6 +42,8 @@ export function createWorld(scene, Q, renderer, first) {
 
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(480, 400), new THREE.MeshBasicMaterial({ map: X.sky(), fog: false, depthWrite: false, toneMapped: false }));
   sky.position.set(0, 113, -520); sky.renderOrder = -2; follow.add(sky);
+  const around = new THREE.Group(); follow.add(around); // 後ろや横を映すときだけ使う、まわりの空
+  for (let i = 0; i < 4; i++) { const k = sky.clone(), a = i * Math.PI / 2; k.position.set(Math.sin(a) * 524, 113, -Math.cos(a) * 524); k.rotation.y = -a; k.scale.x = 2.25; k.renderOrder = -3; around.add(k); }
 
   const bump = X.snowNormal();
   const snowMat = (color, ns = .9, rx = 1, ry = 1) => {
@@ -55,14 +57,14 @@ export function createWorld(scene, Q, renderer, first) {
     const berm = Math.exp(-Math.pow((a - 3.7) / 1.3, 2)) * (.35 + .75 * noise(z / 7.5 + (x > 0 ? 40 : 0), 3, 16));   // 線路わきの雪の土手
     return GROUND - .06 + berm + .5 * Math.min(1, (a - HALF) / 6) * fbm(x / 9 + 50, z / 7.5, 3, 0, 16) + far * 5 * Math.pow(fbm(x / 34 + 9, z / 30, 3, 0, 4), 2);
   };
-  const flat = { value: [new THREE.Vector2(1e5, 1), new THREE.Vector2(1e5, 1), new THREE.Vector2(1e5, 1)] };
+  const flat = { value: [new THREE.Vector2(1e5, 1), new THREE.Vector2(1e5, 1), new THREE.Vector2(1e5, 1), new THREE.Vector2(1e5, 1)] };
   const groundMat = snowMat('#c3d0e8', 1.2);
   groundMat.onBeforeCompile = (s) => { // 踏切とポイントの所は平らにならす
     s.uniforms.uFlat = flat;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uFlat[3];')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uFlat[4];')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         float wz = (modelMatrix * vec4(position, 1.)).z;
-        for (int i = 0; i < 3; i++) { float k = smoothstep(uFlat[i].y + 3., uFlat[i].y, abs(wz - uFlat[i].x)) * smoothstep(60., 30., abs(position.x)); transformed.y = mix(transformed.y, .36, k); }`);
+        for (int i = 0; i < 4; i++) { float k = smoothstep(uFlat[i].y + 3., uFlat[i].y, abs(wz - uFlat[i].x)) * smoothstep(60., 30., abs(position.x)); transformed.y = mix(transformed.y, .36, k); }`);
   };
   const side = (dir) => {
     const pos = [], nor = [], uv = [], idx = [], W = xs.length, n = new THREE.Vector3();
@@ -80,10 +82,10 @@ export function createWorld(scene, Q, renderer, first) {
 
   // ---- 線路 ----
   const LEN = 420, scrolls = [], plane = (w, l, mat, y, z, parent) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat); m.rotation.x = -Math.PI / 2; m.position.set(0, y, z); m.receiveShadow = true; parent.add(m); return m; };
-  const bed = X.trackBed(); bed.repeat.set(1, 60 / 2.4); scrolls.push([bed, 2.4, () => -40]);
-  plane(HALF * 2, 60, new THREE.MeshLambertMaterial({ map: bed }), -.22, 10, follow);
+  const bed = X.trackBed(); bed.repeat.set(1, 200 / 2.4); scrolls.push([bed, 2.4, () => -180]);
+  plane(HALF * 2, 200, new THREE.MeshLambertMaterial({ map: bed }), -.22, 80, follow);
   const steel = new THREE.MeshStandardMaterial({ color: '#aab4c4', metalness: .8, roughness: .35 });
-  for (const x of [-.62, .62]) { const m = new THREE.Mesh(new THREE.BoxGeometry(.09, .2, 60), steel); m.position.set(x, -.12, 10); follow.add(m); }
+  for (const x of [-.62, .62]) { const m = new THREE.Mesh(new THREE.BoxGeometry(.09, .2, 200), steel); m.position.set(x, -.12, 80); follow.add(m); }
   const cover = new THREE.Group(); scene.add(cover);
   const coverMat = snowMat('#c3d0e8', .9, HALF * 2 / 3.5, 330 / 3.5); scrolls.push([coverMat.normalMap, 3.5, () => 1.2]);
   plane(HALF * 2, 330, coverMat, C.snow.trackDepth, -165, cover);
@@ -99,7 +101,7 @@ export function createWorld(scene, Q, renderer, first) {
     };
   };
   const treeTex = X.trees(), per = Math.round(Q.trees / 3), tgap = 300 / per;
-  const nearMark = (z, r) => run.marks.some((m) => Math.abs(z - (m.start + m.end) / 2) < r);
+  const nearMark = (z, r) => [...run.marks, ...run.stations].some((m) => z > m.start - r && z < m.end + r);
   const props = [0, 1, 2].map((k) => {
     const g = new THREE.PlaneGeometry(4.6, 9.2); g.translate(0, 4.4, 0);
     for (let i = 0; i < 4; i++) g.attributes.uv.setX(i, (k + g.attributes.uv.getX(i)) / 3);
@@ -117,7 +119,7 @@ export function createWorld(scene, Q, renderer, first) {
   props.push(repeated(merge(pp), new THREE.MeshLambertMaterial({ vertexColors: true }), 8, 38, (n) => { p3.set(-7.2, .3, -n * 38 - 9); s3.set(1, 1, 1); q.identity(); }));
 
   // ---- 雪の壁 ---- 真ん中は車両が進んだぶんだけ削れ、左右の土手は残る
-  let run = first;
+  let run = first, time = 0;
   const wallMat = snowMat('#f3f7ff', 1.5);
   const walls = run.walls.map((w) => {
     const g = new THREE.Group(); g.position.z = -w.start; scene.add(g);
@@ -171,27 +173,87 @@ export function createWorld(scene, Q, renderer, first) {
     return { g, m, reds, strip };
   });
 
-  const train = buildTrain(X.grime(), X.envMap(renderer)); scene.add(train);
-  let time = 0;
+  const steelMat = metal(X.grime(), X.envMap(renderer));
+  const train = buildTrain(steelMat); scene.add(train);
+  const first1 = buildFirstTrain(steelMat); first1.visible = false; scene.add(first1);
+
+  // ---- 駅 ---- 木造の待合室と、雪をのせた屋根のホーム
+  const plankTex = X.planks(), concTex = X.grime(); concTex.repeat.set(1, 1);
+  const wood2 = new THREE.MeshLambertMaterial({ vertexColors: true, map: plankTex }), conc = new THREE.MeshLambertMaterial({ vertexColors: true, map: concTex }), litMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const E = 4.25, TOP = 1.05; // ホームの端と高さ
+  const stations = run.stations.map((o) => {
+    const g = new THREE.Group(); g.position.z = -o.start; scene.add(g); const L = o.length, c = [], w = [], li = [], sn = [];
+    // 線路にたまった雪。通ったぶんだけ削れる
+    const pile = new THREE.Mesh(snowBlock(-HALF, HALF, L, o.depth, o.i * 10 + 5, () => 1), wallMat); pile.geometry.translate(0, 0, L); pile.position.z = -L; pile.receiveShadow = true; g.add(pile);
+    for (const x of [-1, 1]) {
+      c.push(box(4.6, TOP, L, '#9aa0a8', x * (E + 2.3), TOP / 2, -L / 2), box(.35, .02, L, '#d9a514', x * (E + .75), TOP + .012, -L / 2), box(.12, .1, L, '#c9ced6', x * (E + .06), TOP, -L / 2));
+      sn.push(box(1.3, .12, L - 1, '#e8eef9', x * (E + 3.9), TOP + .05, -L / 2));
+      const n = Math.floor(L / 9);
+      for (let i = 0; i <= n; i++) { const z = -3 - i * (L - 6) / n; w.push(box(.16, 2.9, .16, '#6d5a49', x * (E + 3.1), TOP + 1.45, z), box(3.2, .12, .12, '#5d4b3d', x * (E + 2.6), TOP + 2.8, z), box(.09, 1.1, .09, '#5d4b3d', x * (E + 2.6), TOP + 2.45, z, 0, 0, -x * .8)); if (i < n) { li.push(box(.16, .06, 1.1, '#ffe2ac', x * (E + 2), TOP + 2.72, z - 4)); } }
+      w.push(box(3.5, .1, L - 3, '#54463b', x * (E + 2.7), TOP + 2.92, -L / 2, 0, 0, x * .07)); sn.push(box(3.6, .26, L - 2.8, '#eef3fc', x * (E + 2.7), TOP + 3.1, -L / 2, 0, 0, x * .07));
+      for (const z of [-L * .3, -L * .72]) { w.push(box(.5, .08, 2, '#8a6f55', x * (E + 3.7), TOP + .45, z), box(.08, .5, 2, '#8a6f55', x * (E + 3.95), TOP + .7, z), box(.4, .42, .1, '#33363c', x * (E + 3.7), TOP + .22, z - .8), box(.4, .42, .1, '#33363c', x * (E + 3.7), TOP + .22, z + .8)); }
+      // 名前のない駅名標（雪の結晶の印だけ）
+      c.push(box(.08, .75, 2.2, '#f1f3f6', x * (E + 3.4), TOP + 1.75, -L * .5)); for (let i = 0; i < 3; i++) c.push(box(.02, .5, .05, '#2a5aa0', x * (E + 3.35), TOP + 1.78, -L * .5, i * Math.PI / 3)); c.push(box(.02, .1, 2.2, '#2a5aa0', x * (E + 3.35), TOP + 1.44, -L * .5));
+    }
+    // 待合室（左側）
+    const hx = -(E + 6.9), hz = -L * .5; w.push(box(4, 3.1, 12, '#7b6552', hx, TOP + 1.3, hz)); for (let i = 0; i < 4; i++) { li.push(box(.03, 1.1, 1.5, '#ffcf82', hx + 2.02, TOP + 1.6, hz - 4.4 + i * 2.9)); w.push(box(.06, 1.1, .06, '#4b3d31', hx + 2.05, TOP + 1.6, hz - 4.4 + i * 2.9), box(.06, .06, 1.5, '#4b3d31', hx + 2.05, TOP + 1.6, hz - 4.4 + i * 2.9)); }
+    for (const x of [-1, 1]) { w.push(box(2.9, .14, 13, '#4d4038', hx + x * 1.25, TOP + 3.5, hz, 0, 0, -x * .55)); sn.push(box(2.8, .32, 12.8, '#f1f5fd', hx + x * 1.25, TOP + 3.72, hz, 0, 0, -x * .55)); }
+    for (const [parts, mt, sh] of [[c, conc, 1], [w, wood2, 1], [sn, new THREE.MeshLambertMaterial({ vertexColors: true }), 1], [li, litMat, 0]]) { const m = new THREE.Mesh(merge(parts), mt); m.castShadow = m.receiveShadow = !!sh; g.add(m); }
+    return { g, pile, i: o.i };
+  });
+  // 人・雪だるま：全部の駅でまとめて描く
+  const all = run.stations.flatMap((s, si) => s.people.map((_, k) => [si, k])), cnt = Math.max(1, all.length);
+  const inst = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, cnt); m.frustumCulled = false; m.castShadow = true; scene.add(m); return m; };
+  const cloth = new THREE.MeshLambertMaterial({ vertexColors: true }), coats = inst(PERSON.coat(), cloth), arms = inst(PERSON.arm(), cloth), rests = inst(PERSON.rest(), cloth), men = inst(PERSON.snowman(), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#1c2436' }));
+  const CO = ['#8c2f39', '#2f5d8c', '#c98a2b', '#3f6b4f', '#6a4a7d', '#b6b9bf', '#a4532f', '#26526b']; all.forEach((_, i) => { const c = new THREE.Color(CO[i % CO.length]); coats.setColorAt(i, c); arms.setColorAt(i, c); });
+  const eul = new THREE.Euler(), mA = new THREE.Matrix4(), mB = new THREE.Matrix4(), hide = new THREE.Matrix4().makeScale(0, 0, 0);
+  function people(s, keep) {
+    all.forEach(([si, k], i) => {
+      const o = run.stations[si].people[k], near = o.s > Math.min(s - 45, keep) && o.s < s + 200;
+      if (!near) { for (const m of [coats, arms, rests, men]) m.setMatrixAt(i, hide); return; }
+      const sd = Math.sign(o.x), h = .92 + rnd(i * 3.7) * .14, since = time - (o.at ?? time), freed = o.hit && o.shake && time > o.shake, man = o.hit && !freed;
+      const glad = freed || (o.passed && !o.hit), face = glad || man ? sd * .35 : sd * Math.PI / 2 * .8;           // 通過後は列車のほうへ向き直る
+      const hop = glad ? Math.abs(Math.sin(time * 7 + i)) * .07 : 0, cold = glad || man ? 0 : Math.sin(time * 2.2 + i * 1.7) * .025;
+      p3.set(o.x, TOP + .02 + hop, -o.s); q.setFromEuler(eul.set(0, face, cold)); s3.setScalar(h); mA.compose(p3, q, s3);
+      coats.setMatrixAt(i, man ? hide : mA); rests.setMatrixAt(i, man ? hide : mA);
+      const wave = glad ? .35 + Math.sin(time * 11 + i * 2) * .45 : 2.98; // 手を振る／下ろす
+      p3.set(.25, 1.36, -.02); q.setFromEuler(eul.set(0, 0, -wave)); s3.setScalar(1); arms.setMatrixAt(i, man ? hide : mB.compose(p3, q, s3).premultiply(mA));
+      if (man) { const b = Math.exp(-since * 5) * Math.cos(since * 22) * .35, tr = o.shake && o.shake - time < .35 ? Math.sin(time * 60) * .05 : 0; p3.set(o.x + tr, TOP, -o.s); q.setFromEuler(eul.set(0, face, tr)); s3.set(h * (1 + b * .5), h * (1 - b), h * (1 + b * .5)); men.setMatrixAt(i, mA.compose(p3, q, s3)); } else men.setMatrixAt(i, hide);
+    });
+    for (const m of [coats, arms, rests, men]) m.instanceMatrix.needsUpdate = true;
+  }
+  const flatSt = [];
   return {
-    train, sun, lamp,
+    train, sun, lamp, around, first: first1, TOP,
+    get time() { return time; },
+    hit(o) { o.at = time; },
+    // 雪を払うのは、小さな画面に映ってから
+    shakeOff(st) { st.people.forEach((o, k) => { if (o.hit) o.shake = time + 1.15 + (k * .37 % 1) * .7; }); },
     setRun(r) { run = r; },
-    update(s, far, dt) {
+    update(s, far, dt, keep = s) { // keep: ここより後ろの景色も残す
       time += dt;
       train.position.z = follow.position.z = -s; cover.position.z = -far - 1.2;
       train.userData.setFold(run.fold); train.userData.beacon.scale.setScalar(.5 + .9 * Math.max(0, Math.sin(time * 7)));
       for (const [t, tile, off] of scrolls) t.offset.y = (((off() < 0 ? s + off() : far + off()) / tile) % 1);
-      const b0 = Math.floor((s - 45) / P); tiles.forEach((t, i) => { t.position.z = -(b0 + i) * P; });
-      for (const f of props) f(s);
+      const b0 = Math.floor((Math.min(s, keep) - 45) / P); tiles.forEach((t, i) => { t.position.z = -(b0 + i) * P; });
+      for (const f of props) f(Math.min(s, keep));
       for (const { g, core, i } of walls) {
         const w = run.order[i]; g.visible = w.end > s - 40 && w.start < s + 320; if (!g.visible) continue;
         const left = (w.end - w.front) / w.length; core.visible = left > .002; core.scale.z = Math.max(.002, left);
       }
+      for (const { g, pile, i } of stations) {
+        const o = run.order[i]; g.visible = o.end > Math.min(s, keep) - 45 && o.start < s + 320; if (!g.visible) continue;
+        const left = Math.min(1, (o.end - Math.max(o.start, far)) / o.length); pile.visible = left > .002; pile.scale.z = Math.max(.002, left);
+        flatSt.push(o);
+      }
+      const seen = run.stations.some((o) => o.end > Math.min(s - 45, keep) && o.start < s + 200);
+      coats.visible = arms.visible = rests.visible = men.visible = seen; if (seen) people(s, keep);
       let k = 0; for (const f of flat.value) f.set(1e5, 1);
+      for (const o of flatSt) if (k < 4) flat.value[k++].set(-(o.start + o.end) / 2, o.length / 2 + 1); flatSt.length = 0;
       const on = Math.sin(time * 9) > 0;
       for (const { g, m, reds, strip } of marks) {
         g.visible = m.end > s - 40 && m.start < s + 320; if (!g.visible) continue;
-        if (k < 3) flat.value[k++].set(-(m.start + m.end) / 2, m.length / 2 + .6);
+        if (k < 4) flat.value[k++].set(-(m.start + m.end) / 2, m.length / 2 + .6);
         strip.visible = m.end > s;
         for (const [a, b] of reds) { a.material = on ? RED : DARK; b.material = on ? DARK : RED; }
       }
