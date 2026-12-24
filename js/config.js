@@ -12,33 +12,61 @@ export const CONFIG = {
     coastDrag: 1.2,     // ボタンを離したときの減速 (m/s²)
   },
 
-  // ---- コース ----  手前から順に並ぶ。行を足し引きすれば数も変わる
-  //  type: wall=雪の壁 crossing=踏切 switch=ポイント station=駅
-  //  gap: 前の物からの距離(m)  depth: 雪の深さ(m) 0.3〜3  length: 奥行き(m)  people: 駅で待つ人数
-  course: [
-    { type: 'wall',     gap: 130, depth: 0.6, length: 6 },   // 浅い雪で慣れる
-    { type: 'wall',     gap: 110, depth: 0.9, length: 7 },
-    { type: 'crossing', gap: 180, length: 7 },               // はじめての踏切
-    { type: 'wall',     gap: 120, depth: 1.2, length: 8 },
-    { type: 'switch',   gap: 160, length: 16 },              // はじめてのポイント（長くたたむ）
-    { type: 'wall',     gap: 120, depth: 2.0, length: 11 },  // 壁で速度を落として駅へ
-    { type: 'station',  gap: 110, depth: 0.9, length: 60, people: 12 },
-    { type: 'crossing', gap: 130, length: 7 },
-    { type: 'wall',     gap: 80,  depth: 1.5, length: 16 },  // 長い吹きだまり
-    { type: 'crossing', gap: 120, length: 7 },
-    { type: 'switch',   gap: 75,  length: 16 },              // 続けて2回
-    { type: 'wall',     gap: 120, depth: 2.4, length: 11 },
-    { type: 'station',  gap: 100, depth: 1.1, length: 60, people: 16 },
-    { type: 'switch',   gap: 110, length: 16 },
-    { type: 'wall',     gap: 70,  depth: 1.5, length: 6 },
-    { type: 'wall',     gap: 45,  depth: 1.7, length: 6 },
-    { type: 'crossing', gap: 95,  length: 7 },
-    { type: 'wall',     gap: 60,  depth: 2.4, length: 11 },
-    { type: 'crossing', gap: 120, length: 7 },
-    { type: 'switch',   gap: 65,  length: 16 },
-    { type: 'wall',     gap: 210, depth: 3.0, length: 18 },  // 最後の大壁
-  ],
-  goalAfter: 130,       // 最後の壁からゴールまで (m)
+  // ---- 路線 ----
+  //  type: wall=雪の壁 crossing=踏切 switch=ポイント bridge=鉄橋 station=駅
+  //  gap: 前の物からの距離(m)  depth: 雪の深さ(m) 0.3〜3  length: 奥行き(m)  people: 駅で待つ人数（20人まで）
+  routes: {
+    // 里の線：決まったコース。始発が来る前に走り切る
+    sato: {
+      course: [
+        { type: 'wall',     gap: 130, depth: 0.6, length: 6 },   // 浅い雪で慣れる
+        { type: 'wall',     gap: 110, depth: 0.9, length: 7 },
+        { type: 'crossing', gap: 180, length: 7 },               // はじめての踏切
+        { type: 'wall',     gap: 120, depth: 1.2, length: 8 },
+        { type: 'switch',   gap: 160, length: 16 },              // はじめてのポイント（長くたたむ）
+        { type: 'wall',     gap: 120, depth: 2.0, length: 11 },  // 壁で速度を落として駅へ
+        { type: 'station',  gap: 110, depth: 0.9, length: 60, people: 12 },
+        { type: 'crossing', gap: 130, length: 7 },
+        { type: 'wall',     gap: 80,  depth: 1.5, length: 16 },  // 長い吹きだまり
+        { type: 'crossing', gap: 120, length: 7 },
+        { type: 'switch',   gap: 75,  length: 16 },              // 続けて2回
+        { type: 'wall',     gap: 120, depth: 2.4, length: 11 },
+        { type: 'station',  gap: 100, depth: 1.1, length: 60, people: 16 },
+        { type: 'bridge',   gap: 120, length: 38 },              // 鉄橋（渡り切るまでたたむ）
+        { type: 'wall',     gap: 80,  depth: 1.5, length: 6 },
+        { type: 'wall',     gap: 45,  depth: 1.7, length: 6 },
+        { type: 'crossing', gap: 95,  length: 7 },
+        { type: 'wall',     gap: 60,  depth: 2.4, length: 11 },
+        { type: 'crossing', gap: 120, length: 7 },
+        { type: 'switch',   gap: 65,  length: 16 },
+        { type: 'wall',     gap: 210, depth: 3.0, length: 18 },  // 最後の大壁
+      ],
+      goalAfter: 170,     // 最後の壁からゴールまで (m)。この間に日が昇る
+      train: { start: 330, delay: 6, speed: 110 },  // 始発：はじめの距離(m)、走り出すまで(秒)、速さ(km/h)
+      rank: { S: 3800, A: 2800, B: 1500 },          // この得点以上で S・A・B（それ未満は C）
+    },
+    // 果ての線：終わりなし。下の「組」を順不同で並べ続ける
+    hate: {
+      endless: true,
+      // from: 何km地点から出るか
+      groups: [
+        { from: 0,   items: [{ type: 'wall', gap: 130, depth: 0.9, length: 7 }, { type: 'crossing', gap: 140, length: 7 }] },
+        { from: 0,   items: [{ type: 'wall', gap: 120, depth: 1.2, length: 8 }, { type: 'switch', gap: 130, length: 16 }] },
+        { from: 0.4, items: [{ type: 'bridge', gap: 150, length: 38 }, { type: 'wall', gap: 90, depth: 1.5, length: 6 }] },
+        { from: 0.6, items: [{ type: 'wall', gap: 130, depth: 2.0, length: 11 }, { type: 'station', gap: 110, depth: 0.9, length: 60, people: 14 }] },
+        { from: 1,   items: [{ type: 'wall', gap: 120, depth: 1.5, length: 16 }, { type: 'crossing', gap: 100, length: 7 }, { type: 'switch', gap: 75, length: 16 }] },
+        { from: 1.5, items: [{ type: 'wall', gap: 130, depth: 1.5, length: 6 }, { type: 'wall', gap: 45, depth: 1.5, length: 6 }, { type: 'crossing', gap: 80, length: 7 }] },
+        { from: 2,   items: [{ type: 'crossing', gap: 130, length: 7 }, { type: 'bridge', gap: 60, length: 38 }] },
+        { from: 2.5, items: [{ type: 'wall', gap: 130, depth: 2.4, length: 11 }, { type: 'crossing', gap: 65, length: 7 }, { type: 'wall', gap: 60, depth: 1.2, length: 8 }] },
+        { from: 3,   items: [{ type: 'crossing', gap: 120, length: 7 }, { type: 'crossing', gap: 55, length: 7 }, { type: 'switch', gap: 55, length: 16 }] },
+        { from: 3.5, items: [{ type: 'wall', gap: 200, depth: 3.0, length: 18 }, { type: 'bridge', gap: 110, length: 38 }] },
+      ],
+      // speedUp: 1kmごとに始発が速くなる量(km/h)  maxLead: 引き離せる距離の上限(m)
+      train: { start: 330, delay: 6, speed: 101, speedUp: 4.6, maxLead: 380 },
+      rank: { S: 9000, A: 5000, B: 2000 },
+      dawnKm: 5,          // 何km走ると、すっかり朝になるか
+    },
+  },
 
   // ---- 雪の手ごたえ（速度の落ち方）----
   snow: {
@@ -63,20 +91,13 @@ export const CONFIG = {
     reach: 12,          // 線路から1m遠い人ごとに、かかり始める速さがこれだけ上がる (km/h)
     penalty: 30,        // 雪だるま1人ごとの減点
     drag: 0.14,         // 駅の雪の重さ（壁を1としたとき）
-    replay: true,       // 通過後に、ホームの様子を小さな画面で見せる
   },
 
-  // ---- 後ろから来る始発 ----  追いつかれたら終わり
+  // ---- 後ろから来る始発 ----  速さは路線ごと（上の train）
   firstTrain: {
-    start: 330,         // はじめの距離 (m)
-    delay: 6,           // 走り出すまで (秒)
-    speed: 110,         // 速さ (km/h)。大きいほど厳しい
     warn: 130,          // 警告を出す距離 (m)
     clock: 5 * 3600 + 28 * 60, // 出発時刻（5時28分。5時30分より前に着くくらいの長さ）
   },
-
-  // ---- 結果の評価 ---- この得点以上で S・A・B（それ未満は C）
-  rank: { S: 3800, A: 2800, B: 1500 },
 
   // ---- 壁で止まったときの、自動の後退 ----  合わせて約8秒の遅れになる
   retry: {
@@ -113,7 +134,7 @@ export const CONFIG = {
   sound: {
     master: 0.9, hit: 1.0, grind: 0.8, breakout: 0.9,
     engine: 0.32, rail: 0.3, wind: 0.2, clack: 0.3, horn: 0.4,
-    poff: 0.6, clang: 0.9, chime: 0.6, bell: 0.35, fold: 0.4,
+    poff: 0.6, bridge: 0.55, chase: 0.6, bird: 0.25, clang: 0.9, chime: 0.6, bell: 0.35, fold: 0.4,
   },
 
   // 雪の中の音のこもり方 (Hz)。小さいほどこもる
@@ -122,9 +143,13 @@ export const CONFIG = {
   // ---- カメラ ----
   camera: { back: 15, height: 6.6, side: 0, fov: 62 },
 
-  // ---- 画質 ---- もたつくときは自動で解像度を下げ、それでも重ければ影を消す
+  // ---- 画質 ---- 起動時に端末の速さを測って段階を選び、走行中にもたつけばさらに下げる
+  //  shadow: 影の細かさ（0で影なし）  replay: 駅の小窓
   quality: {
-    phone: { pixelRatio: 1.25, minPixelRatio: 0.7, particles: 560, chunks: 36, snowfall: 120, trees: 54, shadow: 1024 },
-    pc:    { pixelRatio: 1.75, minPixelRatio: 1.0, particles: 1400, chunks: 90, snowfall: 300, trees: 120, shadow: 2048 },
+    pc:   { pixelRatio: 1.75, minPixelRatio: 1.0, particles: 1400, chunks: 90, snowfall: 300, trees: 120, shadow: 2048, replay: true },
+    high: { pixelRatio: 1.25, minPixelRatio: 0.8, particles: 560, chunks: 36, snowfall: 120, trees: 54, shadow: 1024, replay: true },
+    mid:  { pixelRatio: 1.0,  minPixelRatio: 0.7, particles: 440, chunks: 28, snowfall: 90, trees: 42, shadow: 0, replay: true },
+    low:  { pixelRatio: 0.75, minPixelRatio: 0.55, particles: 300, chunks: 18, snowfall: 60, trees: 30, shadow: 0, replay: false },
+    budget: { mid: 9, low: 17 }, // 1コマの描画がこのミリ秒を超えたら、その段階まで下げる
   },
 };

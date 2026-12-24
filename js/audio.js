@@ -43,6 +43,12 @@ const RECIPES = {
   }, true],
   rail: [2, (t, s, sr) => { const n = noise(); return lp(s, 'a', n, 170, sr) * 4 + (lp(s, 'b', n, 700, sr) - lp(s, 'c', n, 400, sr)) * .8; }, true],
   wind: [3, (t, s, sr) => { const n = noise(); return (lp(s, 'a', n, 900, sr) - lp(s, 'b', n, 350, sr)) * (1 + .4 * Math.sin(TAU * t / 1.5)); }, true],
+  // 鉄橋：がらんどうの鉄骨が鳴る
+  bridge: [2, (t, s, sr) => { const n = noise(); if (Math.random() < 14 / sr) s.k = 1; s.k = (s.k || 0) * (1 - 22 / sr); return lp(s, 'a', n, 210, sr) * 3 + (Math.sin(TAU * 164 * t) + .7 * Math.sin(TAU * 247 * t) + .5 * Math.sin(TAU * 389 * t)) * (.16 + s.k * .8) * (.7 + .3 * Math.sin(TAU * 9 * t)); }, true],
+  // 後ろから迫る始発：重いモーターとレールの響き
+  chase: [2, (t, s, sr) => { let y = 0; for (const [f, a] of [[96, .7], [144, .8], [193, .6], [289, .4], [433, .2]]) y += a * Math.sin(TAU * f * t + f); return Math.tanh(y * .7) * (.65 + .35 * Math.sin(TAU * 5 * t)) + lp(s, 'a', noise(), 520, sr) * 2; }, true],
+  // 朝の小鳥
+  bird: [1.3, (t) => { let y = 0; for (const [at, f, d] of [[0, 3300, 1500], [.16, 3900, -900], [.3, 3500, 1300], [.72, 4100, -1200], [.86, 3400, 1600]]) { const u = t - at; if (u > 0 && u < .12) y += Math.sin(TAU * (f * u + d * u * u * 4)) * Math.sin(u / .12 * Math.PI); } return y; }],
   engine: [1, (t) => {
     let y = 0; for (let k = 1; k <= 9; k++) y += Math.sin(TAU * 44 * k * t + k * k) / Math.pow(k, .8);
     return Math.tanh(y * .8) * (.75 + .25 * Math.sin(TAU * 11 * t));
@@ -88,7 +94,7 @@ export const audio = {
     if (!ctx) return;
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
     if (loops.wind) return;
-    for (const k of ['grind', 'rail', 'wind', 'engine']) {
+    for (const k of ['grind', 'rail', 'wind', 'engine', 'bridge', 'chase']) {
       const src = ctx.createBufferSource(), g = ctx.createGain();
       src.buffer = buf[k]; src.loop = true; g.gain.value = 0; src.connect(g); g.connect(tone); src.start();
       loops[k] = { src, g };
@@ -102,7 +108,7 @@ export const audio = {
     s.onended = () => g.disconnect();
   },
   // 毎コマ：速さ(0〜1)、アクセル、壁の中の深さ(外は0)
-  update(sp, throttle, wall, active) {
+  update(sp, throttle, wall, active, bridge = 0, near = 0) {
     if (!loops.wind) return;
     const now = ctx.currentTime, a = active ? 1 : 0;
     const set = (k, gain, rate) => { loops[k].g.gain.setTargetAtTime(gain * a, now, .05); loops[k].src.playbackRate.setTargetAtTime(rate, now, .06); };
@@ -110,12 +116,15 @@ export const audio = {
     set('rail', V.rail * sp, .7 + sp * .6);
     set('wind', V.wind * (.25 + sp), .7 + sp * .8);
     set('grind', V.grind * (wall ? Math.min(1, .45 + wall * .2) * Math.min(1, .3 + sp) : sp * .1), wall ? 1.15 - wall * .13 + sp * .25 : 1.5);
+    set('bridge', V.bridge * bridge * Math.min(1, .3 + sp), .8 + sp * .3);
+    set('chase', V.chase * near * near, .85 + near * .3);
     tone.frequency.setTargetAtTime(wall ? C.muffle : 18000, now, wall ? .025 : .07);
   },
   hit(depth, sp) { this.play('hit', V.hit * Math.min(1.2, .35 + depth * .22 + sp * .25), 1.25 - depth * .15); },
   out(depth) { this.play('out', V.breakout * Math.min(1, .35 + depth * .22), 1.15 - depth * .08); },
   clack(sp) { this.play('clack', V.clack * (.4 + sp * .6), .9 + Math.random() * .1); },
   clang() { this.play('clang', V.clang); },
+  bird() { this.play('bird', V.bird, .9 + Math.random() * .25); },
   poff(n) { this.play('poff', V.poff, .9 + (n % 6) * .09); },
   chime(combo) { this.play('chime', V.chime, 1 + (combo - 2) * .08); },
   bell(near) { this.play('bell', V.bell * near); },

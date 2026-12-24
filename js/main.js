@@ -12,7 +12,13 @@ const $ = (id) => document.getElementById(id);
 apply(); $('start').textContent = t('loading');
 await new Promise((r) => setTimeout(r, 60));
 const phone = matchMedia('(pointer: coarse)').matches;
-const Q = phone ? C.quality.phone : C.quality.pc;
+// 画質の段階。前に重かった端末は、はじめから軽い段階で始める（?q=low などで指定もできる）
+const TIERS = ['high', 'mid', 'low'], memo = { get(k) { try { return localStorage.getItem('russell.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('russell.' + k, v); } catch { /* 保存できなくても遊べる */ } } };
+const asked = new URLSearchParams(location.search).get('q'), fixed = !!C.quality[asked] && asked !== 'budget';
+// 一時的な重さかもしれないので、3日たったら忘れて測り直す
+const keepTier = (v) => memo.set('tier', v + ' ' + Date.now()), [oldTier, oldAt] = (memo.get('tier') || '').split(' ');
+let tier = fixed ? asked : TIERS.includes(oldTier) && Date.now() - oldAt < 2592e5 ? oldTier : phone ? 'high' : 'pc';
+const Q = { ...C.quality[tier] };
 const SH = C.shake, shakeK = SH.power * (matchMedia('(prefers-reduced-motion: reduce)').matches ? SH.reducedMotion : 1);
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !phone, powerPreference: 'high-performance' });
@@ -24,7 +30,9 @@ let ratio = Math.min(devicePixelRatio, Q.pixelRatio);
 const scene = new THREE.Scene();
 let run = createRun(C);
 const world = createWorld(scene, Q, renderer, run), fx = createFx(scene, Q);
-function reset() { run = createRun(C); world.setRun(run); fx.clear(); }
+const ZENITH = [new THREE.Color('#111e3e'), new THREE.Color('#46689e')];
+let route = 'sato', dawn = 0;
+function reset() { run = createRun(C, route); dawn = 0; world.setRun(run); fx.clear(); }
 function resize() {
   const w = $('app').clientWidth, h = $('app').clientHeight;
   renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
@@ -34,7 +42,7 @@ function resize() {
 addEventListener('resize', resize);
 
 // ---- 手ごたえ ----
-let trauma = 0, stop = 0, white = 0, kick = 0, kickV = 0, fovKick = 0, clackAt = 0, goalT = 0, dropT = 0, red = 0, bellT = 0, timingT = 0, cineS = 0, cineT = 0, replaySt = null, replayT = 0, hornT = 0;
+let trauma = 0, stop = 0, white = 0, kick = 0, kickV = 0, fovKick = 0, clackAt = 0, goalT = 0, dropT = 0, red = 0, bellT = 0, timingT = 0, cineS = 0, cineT = 0, replaySt = null, replayT = 0, hornT = 0, km = 0, birdT = 0;
 const buzz = (ms) => { if (SH.vibrate && navigator.vibrate) navigator.vibrate(ms); };
 function pop(text, cls = '', sub = '') {
   const e = $('pop'); $('pop-main').textContent = text; $('pop-sub').textContent = sub;
@@ -112,36 +120,36 @@ function show(m) {
 function begin() {
   document.activeElement?.blur();
   audio.unlock(); reset();
-  trauma = stop = white = kick = kickV = fovKick = clackAt = goalT = dropT = red = bellT = timingT = cineT = replayT = hornT = 0; replaySt = null;
+  trauma = stop = white = kick = kickV = fovKick = clackAt = goalT = dropT = red = bellT = timingT = cineT = replayT = hornT = km = birdT = 0; replaySt = null;
   $('pop').classList.remove('go'); $('timing').classList.remove('on');
-  $('hud').classList.remove('cine'); $('replay').hidden = true;
+  $('hud').classList.remove('cine', 'wipe'); $('replay').hidden = true;
   show('play'); audio.horn(); pop(t('mission'));
 }
 const MAN = '<svg viewBox="0 0 22 28"><circle cx="11" cy="19.500" r="8" fill="#fff"/><circle cx="11" cy="8.500" r="6" fill="#fff"/><path d="M5.500 6a5.500 5 0 0 1 11 0z" fill="#c5281f"/><circle cx="9" cy="8.500" r="1" fill="#14161a"/><circle cx="13" cy="8.500" r="1" fill="#14161a"/><path d="m11 10 4 1-4 1z" fill="#e2721f"/></svg>';
-const bestScore = () => { try { return +localStorage.getItem('russell.best') || 0; } catch { return 0; } };
-const saveBest = (v) => { try { localStorage.setItem('russell.best', v); } catch { /* 保存できなくても遊べる */ } };
+const bestKey = () => route === 'sato' ? 'best' : 'best.' + route;
 function finish() {
   const tons = (x) => `${Math.round(x).toLocaleString('en')} ${t('t')}`;
-  const ok = run.state === 'goal', score = Math.round(run.score), R = C.rank, best = bestScore();
-  $('r-title').textContent = t(ok ? 'clear' : 'overT');
+  const endless = !!run.R.endless, ok = endless || run.state === 'goal', score = Math.round(run.score), R = run.R.rank, best = +memo.get(bestKey()) || 0;
+  $('r-title').textContent = t(run.state === 'goal' ? 'clear' : 'overT');
   $('r-score').textContent = score.toLocaleString('en');
   $('r-rank').textContent = !ok ? '–' : score >= R.S ? 'S' : score >= R.A ? 'A' : score >= R.B ? 'B' : 'C';
-  const fresh = ok && score > best; if (fresh) saveBest(score);
+  const fresh = ok && score > best; if (fresh) memo.set(bestKey(), score);
   $('r-best').className = fresh ? 'new' : ''; $('r-best').textContent = fresh ? t('newBest') : best ? `${t('best')} ${best.toLocaleString('en')}` : '';
   const c = Math.round(C.firstTrain.clock + run.time), two = (x) => String(x).padStart(2, '0');
-  $('r-time').textContent = ok ? `${Math.floor(c / 3600)}:${two(Math.floor(c / 60) % 60)}:${two(c % 60)}` : '–';
-  $('r-men').textContent = run.snowmen; $('men').innerHTML = MAN.repeat(run.snowmen);
+  $('r-tname').textContent = t(endless ? 'distance' : 'arrive');
+  $('r-time').textContent = endless ? `${(run.s / 1000).toFixed(2)} km` : ok ? `${Math.floor(c / 3600)}:${two(Math.floor(c / 60) % 60)}:${two(c % 60)}` : '–';
+  $('r-men').textContent = run.snowmen; $('men').innerHTML = MAN.repeat(Math.min(28, run.snowmen));
   $('r-snow').textContent = tons(run.tons); $('r-left').textContent = tons(run.left);
-  $('r-perfect').textContent = `${run.perfect} / ${run.marks.length}`;
+  $('r-perfect').textContent = `${run.perfect} / ${endless ? run.passed : run.marks.length}`;
   $('share').textContent = t('share');
   show('result');
 }
-$('start').onclick = begin; $('again').onclick = begin;
+for (const k of ['sato', 'hate']) $('go-' + k).onclick = () => { route = k; begin(); }; $('again').onclick = begin;
 $('how').onclick = () => show('howto'); $('close').onclick = () => show('title');
-$('home').onclick = () => { reset(); show('title'); };
+$('home').onclick = () => { route = 'sato'; reset(); show('title'); };
 $('mute').onclick = () => { audio.mute(!audio.muted); $('mute').setAttribute('aria-pressed', audio.muted); };
 $('share').onclick = async () => {
-  const text = t('text', { p: Math.round(run.score).toLocaleString('en'), t: Math.round(run.tons), m: run.snowmen });
+  const text = t(run.R.endless ? 'textE' : 'text', { k: (run.s / 1000).toFixed(1), p: Math.round(run.score).toLocaleString('en'), t: Math.round(run.tons), m: run.snowmen });
   const url = location.origin + location.pathname;
   if (navigator.share) {
     try { await navigator.share({ text, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
@@ -173,10 +181,15 @@ function tick(now) {
   const playing = mode === 'play', cine = playing && (run.state === 'goal' || run.state === 'over'), v = playing ? Math.abs(run.v) : 0, sp = v * KMH / C.run.maxSpeed, w = playing && run.inWall;
   if (playing && run.fold < .5 && !(run.marks[run.passed]?.start <= run.s) && run.state !== 'back' && run.s >= run.far - .01) fx.stream(run.s, v, w ? w.depth : run.inStation ? run.inStation.depth : C.snow.trackDepth, !!w, g);
   if (playing && replaySt && replayT < 0 && run.s > replaySt.end + TAIL) { // 駅を抜けたら、ホームの様子を映す
-    replayT = C.station.replay ? 3.4 : 0; world.shakeOff(replaySt);
+    replayT = Q.replay ? 3.4 : 0; world.shakeOff(replaySt);
   }
   if (replaySt && replayT > 0) for (const p of replaySt.people) if (p.shake && !p.off && world.time > p.shake) { p.off = true; fx.poof(p.x, world.TOP, p.s, false); }
   const back = replayT > 0 ? replaySt.start - 8 : cine ? run.s - 90 : run.s;
+  // 夜明け：里の線は最後の壁を抜けると日が昇る。果ての線は走るほど朝に近づく
+  const want = !playing ? 0 : run.R.endless ? Math.min(1, run.s / 1000 / run.R.dawnKm) : run.broken === run.walls.length ? 1 : .42 * Math.pow(run.s / run.goal, 1.5);
+  if (want > dawn) dawn = Math.min(want, dawn + dt * .22); world.setDawn(dawn); fx.dawn(dawn);
+  if (playing && run.R.endless && Math.floor(run.s / 1000) > km) { km++; pop(`${km} km`, 'good'); audio.chime(3); }
+  if (playing && dawn > .8 && (birdT -= dt) <= 0) { birdT = 1.6 + Math.random() * 3; audio.bird(); }
   world.update(run.s, run.far, dt, back); fx.update(g, run.s);
 
   // 揺れ
@@ -191,7 +204,7 @@ function tick(now) {
   camera.position.set(K.side + n(47, 0) * a * .75, K.height + n(59, 1) * a * .65 - kick * .25 * shakeK, -run.s + K.back + pull - kick * shakeK);
   camera.lookAt(K.side * .3 + n(37, 3) * a * .5, 1.7 + n(43, 5) * a * .5, -run.s - 13);
   camera.rotateZ(n(31, 6) * a * .06);
-  world.around.visible = cine;
+  world.around.visible = cine; if (cine) scene.background.lerpColors(ZENITH[0], ZENITH[1], dawn); // 見上げたとき、空の絵の上のはしをなじませる
   if (cine) camera.position.setScalar(0), film(dt);
   else if (world.first.visible) world.first.visible = false;
   const fov = cine ? 58 : K.fov + sp * 9 + fovKick * shakeK;
@@ -207,7 +220,7 @@ function tick(now) {
   // 音
   const near = playing && run.marks[run.passed];
   if (near && near.type === 'crossing' && near.start - run.s < 230 && (bellT -= dt) <= 0) { bellT = .42; audio.bell(Math.min(1, .25 + 30 / Math.max(20, near.start - run.s))); }
-  audio.update(sp, held().go, w ? w.depth : 0, playing);
+  audio.update(sp, held().go, w ? w.depth : 0, playing, near && near.type === 'bridge' && run.s > near.start - 4 ? 1 : 0, !playing ? 0 : cine ? .8 : Math.max(0, 1 - run.gap / 260));
   if (playing && run.v > 0 && run.s > clackAt) { clackAt = run.s + 25; audio.clack(sp); setTimeout(() => mode === 'play' && audio.clack(sp), Math.min(400, 2300 / Math.max(3, v))); }
 
   if (playing) hud(dt);
@@ -218,7 +231,7 @@ function tick(now) {
 // 終わりの場面：線路わきから、走り去るラッセル車と始発を見送る
 const look = new THREE.Vector3(), aim = new THREE.Vector3();
 function film(dt) {
-  $('replay').hidden = true; replayT = 0; $('hud').classList.add('cine'); cineT += dt; world.first.visible = true;
+  $('replay').hidden = true; replayT = 0; $('hud').classList.remove('wipe'); $('hud').classList.add('cine'); cineT += dt; world.first.visible = true;
   if (run.state === 'goal') {
     camera.position.set(6.4, 2.5, -cineS);
     const head = run.s - TAIL - 48; world.first.position.z = -head;           // 少し間をあけて始発が続く
@@ -234,11 +247,13 @@ function film(dt) {
   camera.lookAt(look);
 }
 // 小さな画面：通り過ぎた駅のホーム
-const cam2 = new THREE.PerspectiveCamera(33, 1.45, .3, 400);
+const cam2 = new THREE.PerspectiveCamera(33, 1.7, .3, 400);
 function replay(dt) {
   replayT -= dt; const el = $('replay'), st = replaySt;
+  $('hud').classList.toggle('wipe', replayT > 0);
   if (replayT <= 0) { el.hidden = true; replaySt = null; return; }
-  const W = $('app').clientWidth, H = $('app').clientHeight, w = Math.round(Math.min(W * .56, 300)), h = Math.round(w / 1.45), x = 14, y = Math.round(H * .34);
+  const W = $('app').clientWidth, H = $('app').clientHeight, h = Math.round(Math.min(H * .125, W * .27)), w = Math.round(h * 1.7), x = 14;
+  const y = Math.round($('next').getBoundingClientRect().bottom - $('app').getBoundingClientRect().top + 14); // 線路にかからないよう、空の左上に置く
   el.hidden = false; Object.assign(el.style, { left: x - 4 + 'px', top: y - 4 + 'px', width: w + 8 + 'px', height: h + 8 + 'px' });
   const T = 3.4 - replayT, near = Math.max(...st.people.map((p) => p.s));
   const side = st.people.filter((p) => p.hit).reduce((a, p) => a + Math.sign(p.x), 0) < 0 ? -1 : 1; // 雪だるまの多い側
@@ -266,16 +281,32 @@ function hud(dt) {
   $('next').hidden = !o; if (!o) return;
   if (o !== nameOf) { nameOf = o; $('n-name').textContent = t(o.type === 'wall' ? 'next' : o.type); }
   $('n-depth').textContent = o.type === 'wall' ? o.depth.toFixed(1) + ' m' : Math.max(0, Math.round(o.start - run.s)) + ' m';
-  const from = o.i ? run.order[o.i - 1].end : 0;
+  const from = o.from;
   $('n-bar').style.transform = `scaleX(${Math.min(1, Math.max(0, (run.s - from) / (o.front - from))).toFixed(3)})`;
 }
-// もたつくときは解像度を下げる
+// もたつくときは、解像度→影→雪煙と木→小窓 の順に軽くする
+let relief = 0;
+function lighter() {
+  if (ratio > Q.minPixelRatio) { ratio = Math.max(Q.minPixelRatio, ratio * .85); resize(); return; }
+  relief++;
+  if (relief === 1 && world.sun.castShadow) world.sun.castShadow = false;
+  else if (relief <= 2) { relief = 2; fx.lighten(.6); world.trees(.6); Q.replay = false; if (!fixed && tier !== 'low') keepTier(tier === 'mid' ? 'low' : 'mid'); }
+}
 function tune(real) {
-  if (real <= 0 || real > .25) return;
+  if (fixed || relief >= 2 || real <= 0 || real > .25) return;
   slow += real; if (++frames < 45) return;
   const avg = slow / frames; slow = frames = 0;
-  if (avg > .0215 && ratio > Q.minPixelRatio) { ratio = Math.max(Q.minPixelRatio, ratio * .85); resize(); }
-  else if (avg > .0215 && world.sun.castShadow) world.sun.castShadow = false;
+  if (avg > .0215) lighter();
+}
+// 起動時に数コマ描いて速さを測る。遅ければ軽い段階へ
+function measure() {
+  if (fixed) return;
+  const gl = renderer.getContext(), px = new Uint8Array(4), one = () => { renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+  one(); one(); const t0 = performance.now(); for (let i = 0; i < 4; i++) one();
+  const ms = (performance.now() - t0) / 4, B = C.quality.budget, to = ms > B.low ? 'low' : ms > B.mid ? 'mid' : null;
+  if (!to || TIERS.indexOf(to) <= TIERS.indexOf(tier)) return;
+  tier = to; const q = C.quality[to]; Q.minPixelRatio = q.minPixelRatio; Q.replay = q.replay; ratio = Math.min(ratio, q.pixelRatio); world.sun.castShadow = false;
+  fx.lighten(Math.min(1, q.particles / Q.particles)); world.trees(Math.min(1, q.trees / Q.trees)); resize(); one();
 }
 
 // ---- 起動 ---- 音を全部作り終えてから「出発」を押せるようにする
@@ -283,4 +314,5 @@ $('lang').value = lang; startLabel(0);
 resize(); requestAnimationFrame(tick);
 try { await audio.load(startLabel); } catch (e) { console.warn('音の準備に失敗。音なしで続けます', e); }
 $('limit').textContent = C.station.safeSpeed;
-loaded = true; startLabel(1); $('start').disabled = false;
+world.update(0, 0, 0); world.setRun(run); camera.position.set(0, C.camera.height, C.camera.back); camera.lookAt(0, 1.7, -13); measure();
+loaded = true; startLabel(1); $('start').disabled = false; $('start').hidden = true; $('go-sato').hidden = $('go-hate').hidden = false;

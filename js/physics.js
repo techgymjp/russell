@@ -5,29 +5,42 @@ const HALF_WIDTH = 1.8, SNOW_DENSITY = 0.3; // 雪をかく幅の半分(m)、雪
 export const TAIL = 18; // 先頭から最後尾まで (m)
 const SAFE = 0.6; // これ以上たたんでいれば引っかからない
 
-export function createRun(C) {
-  let at = 0;
-  const walls = [], marks = [], stations = [], order = [];
-  C.course.forEach((c, i) => {
-    const start = at + c.gap;
-    at = start + c.length;
-    // front: まだ残っている雪の手前の端（途中で止まると、掘った分だけ奥へ進む）
-    const o = { i, type: c.type, start, end: at, front: start, depth: c.depth || 0, length: c.length, done: false };
-    order.push(o); (c.type === 'wall' ? walls : c.type === 'station' ? stations : marks).push(o);
-    if (c.type === 'station') {
-      o.hits = 0; o.people = [];
-      for (let k = 0; k < c.people; k++) { // s:場所 x:線路からの距離（左右交互） hit:雪だるまになったか
-        const j = (k * 0.618 + i * 0.37) % 1;
-        o.people.push({ s: start + 5 + (c.length - 10) * (k + 0.3 + j * 0.4) / c.people, x: (k % 2 ? 1 : -1) * (5 + j * 2.2), hit: false, passed: false });
-      }
+export function createRun(C, route = 'sato') {
+  const R = C.routes[route];
+  const r = blank(C, R); r.route = route; r.R = R;
+  if (R.endless) extend(r); else { for (const c of R.course) add(r, c); r.goal = r.at + R.goalAfter; }
+  return r;
+}
+// コースの最後に1つ足す
+function add(r, c) {
+  const i = r.order.length, start = r.at + c.gap;
+  r.at = start + c.length;
+  // front: まだ残っている雪の手前の端（途中で止まると、掘った分だけ奥へ進む）
+  const o = { i, type: c.type, start, end: r.at, front: start, depth: c.depth || 0, length: c.length, from: start - c.gap, done: false };
+  r.order.push(o); (c.type === 'wall' ? r.walls : c.type === 'station' ? r.stations : r.marks).push(o);
+  if (c.type === 'station') {
+    o.n = r.stations.length - 1; o.hits = 0; o.people = [];
+    for (let k = 0; k < c.people; k++) { // s:場所 x:線路からの距離（左右交互） hit:雪だるまになったか
+      const j = (k * 0.618 + i * 0.37) % 1;
+      o.people.push({ s: start + 5 + (c.length - 10) * (k + 0.3 + j * 0.4) / c.people, x: (k % 2 ? 1 : -1) * (5 + j * 2.2), hit: false, passed: false });
     }
-  });
+  }
+}
+// 果ての線：いつも700m先まで作っておく。同じ組は続けて出さない
+function extend(r) {
+  while (r.at < r.s + 700) {
+    const G = r.R.groups, can = G.filter((g) => g.from * 1000 <= r.at && g !== r.lastGroup);
+    const g = r.order.length ? can[Math.floor(Math.random() * can.length)] : G[0];
+    r.lastGroup = g; for (const c of g.items) add(r, c);
+  }
+}
+function blank(C, R) {
   return {
     s: 0, far: 0, v: C.run.startSpeed / KMH, top: 0, broken: 0, retries: 0,
     tons: 0, left: 0, score: 0, combo: 1, perfect: 0, passed: 0,   // 飛ばした雪、残雪、得点、倍率
     fold: 0, wasHeld: false, pressS: -1e9, pressV: 1, pressT: 9, late: null,
-    stationAt: 0, snowmen: 0, time: 0, chase: -C.firstTrain.start, gap: C.firstTrain.start,
-    walls, marks, stations, order, goal: at + C.goalAfter, inWall: null, state: 'run', timer: 0, backTo: 0,
+    stationAt: 0, snowmen: 0, time: 0, chase: -R.train.start, gap: R.train.start,
+    walls: [], marks: [], stations: [], order: [], at: 0, goal: Infinity, inWall: null, state: 'run', timer: 0, backTo: 0,
   };
 }
 
@@ -38,7 +51,10 @@ export function step(r, C, input, dt, on) {
   if (r.state === 'over') { r.v = Math.max(0, r.v - 9 * dt); r.s += r.v * dt; return; }
   if (r.state !== 'goal') {
     r.time += dt;
-    if (r.time > C.firstTrain.delay) r.chase += C.firstTrain.speed / KMH * dt;
+    const T = r.R.train;
+    if (r.time > T.delay) r.chase += (T.speed + (T.speedUp || 0) * r.s / 1000) / KMH * dt;
+    if (T.maxLead) r.chase = Math.max(r.chase, r.s - TAIL - T.maxLead);
+    if (r.R.endless) extend(r);
     r.gap = r.s - TAIL - r.chase;
     if (r.gap <= 3) { r.gap = 0; r.state = 'over'; r.v = Math.max(0, r.v); r.inWall = null; on.over(); return; }
   }

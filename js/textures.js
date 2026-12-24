@@ -53,9 +53,9 @@ export function grime() {
     o[0] = o[1] = o[2] = Math.min(255, k * 255);
   }), { repeat: true });
 }
-export const FOG = '#8496b4';
-// 夜明け前の空と雪山
-export function sky() {
+export const FOG = '#8496b4', FOG_DAWN = '#dcb8a4';
+// 雪山のある空を2枚：夜明け前と、朝焼け
+export function skies() {
   const W = 768, H = 640, HOR = 505;
   const mix = (a, b, k) => a + (b - a) * k, sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
   const layers = [ // 高さ, 起伏, 色(明), 色(暗)
@@ -66,25 +66,39 @@ export function sky() {
     let s = 0, a = .55, f = l.f; for (let i = 0; i < 6; i++) { s += a * (1 - Math.abs(2 * noise(x / W * f, l.seed + i * 9) - 1)); a *= .48; f *= 2.1; }
     return HOR - l.base - l.amp * (s - .55);
   }));
-  const fog = [132, 150, 180];
-  return tex(pixels(W, H, (x, y, o) => {
-    const t = y / HOR; let r, g, b;
-    const k1 = sm(0, .55, t), k2 = sm(.45, .95, t), warm = Math.exp(-Math.pow((x / W - .3) * 2.4, 2));
-    r = mix(mix(17, 66, k1), 158 + 50 * warm, k2); g = mix(mix(30, 93, k1), 170 + 10 * warm, k2); b = mix(mix(62, 142, k1), 196 - 14 * warm, k2);
-    const c = sm(.5, .78, fbm(x / 150, y / 34 + 5, 5)) * sm(.1, .5, t) * .55; // 薄い雲
-    r = mix(r, 178 + 34 * warm, c); g = mix(g, 184, c); b = mix(b, 206, c);
-    if (t < .5 && T[(y * 769 + x * 31) & 65535] > .9988) { const q = (1 - t * 2) * 170 * (1 - c); r += q; g += q; b += q; }
+  const fog = [[132, 150, 180], [220, 184, 164]];
+  const DLIT = [[255, 206, 182], [250, 200, 180], [196, 158, 152]], DDARK = [[128, 118, 156], [118, 112, 150], [86, 84, 112]];
+  const second = document.createElement('canvas'); second.width = W; second.height = H;
+  const g2 = second.getContext('2d'), im2 = g2.createImageData(W, H);
+  const first = pixels(W, H, (x, y, o) => {
+    const t = y / H * (H / HOR);
+    const k1 = sm(0, .55, t), k2 = sm(.45, .95, t), warm = Math.exp(-Math.pow((x / W - .3) * 2.4, 2)), glow = Math.exp(-Math.pow((x / W - .38) * 2.1, 2));
+    const c = sm(.5, .78, fbm(x / 150, y / 34 + 5, 5)) * sm(.1, .5, t);
+    const A = [mix(mix(17, 66, k1), 158 + 50 * warm, k2), mix(mix(30, 93, k1), 170 + 10 * warm, k2), mix(mix(62, 142, k1), 196 - 14 * warm, k2)];
+    const B = [mix(mix(70, 148, k1), 246 + 9 * glow, k2), mix(mix(104, 156, k1), 186 + 34 * glow, k2), mix(mix(158, 188, k1), 150 + 6 * glow, k2)];
+    const cA = [178 + 34 * warm, 184, 206], cB = [255, 178 + 34 * glow, 158];
+    const star = t < .5 && T[(y * 769 + x * 31) & 65535] > .9988 ? (1 - t * 2) * 170 * (1 - c) : 0;
+    for (let j = 0; j < 3; j++) { A[j] = mix(A[j], cA[j], c * .55) + star; B[j] = mix(B[j], cB[j], c * .7); }
     for (let i = 0; i < 3; i++) {
       const top = ridge[i][x]; if (y < top) continue; const l = layers[i], d = y - top;
       const n = fbm(x / 13 + d * .05, d / 30 + i * 20, 4), slope = (ridge[i][Math.min(W, x + 3)] - ridge[i][Math.max(0, x - 3)]) * .11;
       let q = Math.min(1, Math.max(0, .5 + slope + (n - .5) * 2.3));                 // 斜面の明暗
       if (i === 2) q *= noise(x / 1.6, d / 3) > .5 ? .5 : 1;                       // 手前は林
-      const e = Math.min(1, y - top + .4), hz = l.haze + (1 - l.haze) * sm(top + (HOR - top) * .25, HOR, y);
-      const m = [0, 1, 2].map((j) => mix(mix(l.dark[j], l.lit[j], q), fog[j], hz));
-      r = mix(r, m[0], e); g = mix(g, m[1], e); b = mix(b, m[2], e);
+      const e = Math.min(1, d + .4), hz = l.haze + (1 - l.haze) * sm(top + (HOR - top) * .25, HOR, y);
+      for (let j = 0; j < 3; j++) { A[j] = mix(A[j], mix(mix(l.dark[j], l.lit[j], q), fog[0][j], hz), e); B[j] = mix(B[j], mix(mix(DDARK[i][j], DLIT[i][j], q), fog[1][j], hz), e); }
     }
-    if (y > HOR) [r, g, b] = fog;
-    o[0] = r; o[1] = g; o[2] = b;
+    const P = y > HOR ? fog : [A, B], k = (y * W + x) * 4;
+    o[0] = P[0][0]; o[1] = P[0][1]; o[2] = P[0][2]; im2.data[k] = P[1][0]; im2.data[k + 1] = P[1][1]; im2.data[k + 2] = P[1][2]; im2.data[k + 3] = 255;
+  });
+  g2.putImageData(im2, 0, 0);
+  return [tex(first), tex(second)];
+}
+// 昇ってくる太陽
+export function sunGlow() {
+  return tex(draw(256, 256, (g) => {
+    const r = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    [[0, '#fffbe8'], [.09, '#fff2c4'], [.13, '#ffc27ab8'], [.35, '#ff95504d'], [1, '#ff7a3000']].forEach(([p, c]) => r.addColorStop(p, c));
+    g.fillStyle = r; g.fillRect(0, 0, 256, 256);
   }));
 }
 // 雪をかぶった針葉樹（3種類を横に並べる）

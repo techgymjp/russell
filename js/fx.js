@@ -11,7 +11,7 @@ export function createFx(scene, Q) {
   const geo = new THREE.BufferGeometry();
   const A = (n, a, k) => { const b = new THREE.BufferAttribute(a, k); b.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, b); return b; };
   const bufs = [A('position', start, 3), A('vel', vel, 3), A('info', info, 4), A('kind', kind, 1)]; // info: 生まれた時刻, 寿命, 大きさ, 重さ  kind: 0=煙 1=粒 2=火花
-  const U = { uTime: { value: 0 }, uScale: { value: 500 }, uMap: { value: puffs() }, uS: { value: 0 } };
+  const U = { uTime: { value: 0 }, uScale: { value: 500 }, uMap: { value: puffs() }, uS: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) } };
   const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
     uniforms: U, transparent: true, depthWrite: false,
     vertexShader: `
@@ -32,7 +32,7 @@ export function createFx(scene, Q) {
         float ahead = -p.z - uS; vWarm = smoothstep(-3., 5., ahead) * smoothstep(4.5 + ahead * .25, .5, abs(p.x)) * smoothstep(7., 2., p.y); // 前照灯に照らされる所
       }`,
     fragmentShader: `
-      uniform sampler2D uMap; varying float vA, vK, vSeed, vWarm;
+      uniform sampler2D uMap; uniform vec3 uTint; varying float vA, vK, vSeed, vWarm;
       void main(){
         if (vA < .01) discard; vec2 c = gl_PointCoord - .5;
         if (vK > .5) { float d = dot(c, c) * 4.; if (d > 1.) discard;
@@ -42,7 +42,7 @@ export function createFx(scene, Q) {
         vec4 t = texture2D(uMap, (r * .97 + .5 + cell) * .5);
         float lit = clamp(.55 - c.x * .55 - c.y * .75 + (t.g - .5) * 1.7, 0., 1.);
         vec3 col = mix(vec3(.56,.64,.79), vec3(.98,.99,1.), lit); col = mix(col, vec3(1.,.9,.74) * (.65 + .4 * lit), vWarm * .6);
-        gl_FragColor = vec4(col, t.b * min(1., vA * 1.25));
+        gl_FragColor = vec4(col * uTint, t.b * min(1., vA * 1.25));
       }`,
   }));
   pts.frustumCulled = false; pts.renderOrder = 5; scene.add(pts);
@@ -83,6 +83,7 @@ export function createFx(scene, Q) {
   flakes.frustumCulled = false; scene.add(flakes);
 
   const S = C.spray;
+  let load = 1; // 軽くするときの粒の割合
   let carry = 0, carryC = 0;
   // 左右へ噴き上がる雪。power: 雪の深さ、v: 速さ(m/s)
   function jet(z, v, depth, spread = 1) {
@@ -93,16 +94,18 @@ export function createFx(scene, Q) {
   }
   return {
     U,
+    lighten(k) { load = k; flakes.geometry.setDrawRange(0, Math.round(F * k)); },
+    dawn(k) { U.uTint.value.set(1 + .06 * k, 1 - .06 * k, 1 - .17 * k); },
     // ぶつかった瞬間・抜けた瞬間のひと噴き
     burst(s, v, depth, big) {
-      const n = Math.round((big ? .24 : .14) * N * S.amount * Math.min(1.2, .35 + depth * .3));
+      const n = Math.round((big ? .24 : .14) * N * load * S.amount * Math.min(1.2, .35 + depth * .3));
       for (let i = 0; i < n; i++) jet(-s, v, depth, 1.25);
       const m = Math.round(M * .5 * S.chunks * Math.min(1, .25 + depth * .27)); for (let i = 0; i < m; i++) lump(-s, v, depth);
     },
     // 走っている間ずっと出る雪
     stream(s, v, depth, inWall, dt) {
       const flow = Math.min(1, v / 30);
-      carry += dt * flow * S.amount * (inWall ? N * .72 : N * .17);
+      carry += dt * flow * load * S.amount * (inWall ? N * .72 : N * .17);
       while (carry > 1) { carry--; jet(-s, v, inWall ? depth : depth * .8); }
       if (inWall) { carryC += dt * flow * S.chunks * M * 1.1; while (carryC > 1) { carryC--; lump(-s, v, depth); } }
     },

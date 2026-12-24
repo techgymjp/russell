@@ -34,6 +34,8 @@
     <h1 data-t="title"></h1>
     <div class="foot">
       <button id="start" class="main" disabled></button>
+      <button id="go-sato" class="main" data-t="sato" hidden></button>
+      <button id="go-hate" class="main night" hidden><span data-t="hate"></span> <span aria-hidden="true">∞</span></button>
       <button id="how" class="sub" data-t="how"></button>
       <select id="lang" data-a="lang"></select>
     </div>
@@ -41,7 +43,7 @@
 
   <section id="howto" class="screen page" hidden>
     <h2 data-t="how"></h2>
-    <ul><li data-t="h1"></li><li data-t="h2"></li><li data-t="h3"></li><li data-t="h4"></li><li data-t="h5"></li><li data-t="h6"></li><li data-t="h7"></li><li data-t="h8"></li><li class="pc" data-t="pc"></li></ul>
+    <ul><li data-t="h1"></li><li data-t="h2"></li><li data-t="h3"></li><li data-t="h4"></li><li data-t="h5"></li><li data-t="h6"></li><li data-t="h7"></li><li data-t="h9"></li><li data-t="h8"></li><li data-t="h10"></li><li class="pc" data-t="pc"></li></ul>
     <button id="close" class="main" data-t="close"></button>
   </section>
 
@@ -50,7 +52,7 @@
     <div id="men" aria-hidden="true"></div>
     <dl>
       <div class="big"><dt><span data-t="score"></span><small id="r-best"></small></dt><dd><em id="r-rank"></em><span id="r-score"></span></dd></div>
-      <div><dt data-t="arrive"></dt><dd id="r-time" dir="ltr"></dd></div>
+      <div><dt id="r-tname"></dt><dd id="r-time" dir="ltr"></dd></div>
       <div><dt data-t="snowmen"></dt><dd id="r-men"></dd></div>
       <div><dt data-t="snow"></dt><dd id="r-snow"></dd></div>
       <div><dt data-t="left"></dt><dd id="r-left"></dd></div>
