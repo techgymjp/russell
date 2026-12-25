@@ -238,6 +238,7 @@ onBack(() => {
   if (mode === 'title' || mode === 'result') exitApp(); else if (mode === 'howto') $('close').onclick(); else if (mode === 'pause') $('resume').onclick(); else if (mode === 'cont') finish(); else pause();
 });
 // アプリのタイトルにだけ、版の番号・プライバシーポリシー・（必要な地域では）広告の設定を小さく出す
+$('store').hidden = isApp; // ストアへのリンクはウェブ版だけに出す
 if (isApp) { ads.banner(true); $('app-foot').hidden = false; $('ver').textContent = APP_VERSION; $('ad-set').onclick = ads.privacy; ads.started.then(() => { $('ad-set').hidden = !ads.needPrivacy; }); }
 
 // 終わりの場面は、画面をたたくと飛ばせる
