@@ -218,8 +218,8 @@ $('how').onclick = () => show('howto'); $('close').onclick = () => afterAd(() =>
 $('home').onclick = $('p-home').onclick = () => afterAd(() => { if (cleared) stage++; cleared = false; pick(stage); reset(); show('title'); });
 $('mute').onclick = () => { audio.mute(!audio.muted); $('mute').setAttribute('aria-pressed', audio.muted); };
 $('share').onclick = async () => {
-  const text = t('text', { p: Math.round(run.score).toLocaleString('en'), t: Math.round(run.tons), m: run.snowmen }) + (conts ? ` (${t('conts')} ${conts})` : '');
-  const url = 'https://techgym.jp/column/claude-code-game-russell/'; // シェアしたときに開くページ
+  const text = t('text', { p: Math.round(run.score).toLocaleString('en'), t: Math.round(run.tons), m: run.snowmen }) + (conts ? ` (${t('conts')} ${conts})` : '') + ' #techgym'; // ハッシュタグは全言語共通
+  const url = 'https://techgymjp.github.io/russell/'; // シェアしたときに開くページ
   if (await shareApp(text, url)) return;
   if (navigator.share) {
     try { await navigator.share({ text, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
